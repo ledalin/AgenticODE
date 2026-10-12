@@ -1,0 +1,124 @@
+import os
+import sys
+from dataclasses import dataclass, field, fields, replace
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+# Project root = the folder containing pyproject.toml (one level above this package).
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+
+# Load API keys from <project root>/.env, independent of the current working directory.
+load_dotenv(PROJECT_ROOT / ".env")
+
+# Supported LLM providers and the environment variable holding each one's API key.
+PROVIDER_ENV_KEYS = {
+    "google": "GOOGLE_API_KEY",
+    "groq": "GROQ_API_KEY",
+}
+
+
+@dataclass(frozen=True)
+class ModelConfig:
+    """Which LLM plays a role (planner, coder or critic)."""
+    model: str
+    provider: str
+    temperature: float = 0.0
+
+    def __post_init__(self):
+        if self.provider not in PROVIDER_ENV_KEYS:
+            raise ValueError(
+                f"Unknown provider {self.provider!r}; expected one of {sorted(PROVIDER_ENV_KEYS)}.")
+        if not 0.0 <= self.temperature <= 2.0:
+            raise ValueError(f"temperature must be in [0, 2], got {self.temperature}.")
+
+
+def _default_model() -> ModelConfig:
+    return ModelConfig(model="openai/gpt-oss-120b", provider="groq")
+
+
+@dataclass(frozen=True)
+class AppConfig:
+    """All settings for one run of the agentic loop."""
+
+    # --- Agents ---
+    planner: ModelConfig = field(default_factory=_default_model)
+    coder: ModelConfig = field(default_factory=_default_model)
+    critic: ModelConfig = field(default_factory=_default_model)
+
+    # --- Loop ---
+    max_iters: int = 5           # maximum code -> run -> verify -> critique iterations
+    llm_retries: int = 2         # re-prompts when an LLM returns unparseable JSON
+
+    # --- Execution ---
+    exec_timeout: int = 120                    # seconds before a generated script is killed
+    python_executable: str = sys.executable    # interpreter that runs generated code
+    runs_dir: Path = PROJECT_ROOT / "runs"     # created by the loop when a run starts
+
+    # --- Verifier ---
+    ic_tol: float = 1e-8               # max |y(t0) - y0| allowed
+    rtol_refine_factor: float = 100.0  # self-convergence rerun uses rtol / factor
+    self_conv_tol: float = 1e-4        # max relative endpoint difference between the two runs
+
+    def __post_init__(self):
+        for name in ("max_iters", "exec_timeout", "rtol_refine_factor"):
+            if getattr(self, name) <= 0:
+                raise ValueError(f"{name} must be positive, got {getattr(self, name)}.")
+        if self.llm_retries < 0:
+            raise ValueError(f"llm_retries must be >= 0, got {self.llm_retries}.")
+        # Accept plain strings for paths (e.g. from the CLI or a JSON override).
+        object.__setattr__(self, "runs_dir", Path(self.runs_dir))
+
+    @property
+    def roles(self) -> dict[str, ModelConfig]:
+        return {"planner": self.planner, "coder": self.coder, "critic": self.critic}
+
+    def check_api_keys(self) -> None:
+        """Fail early if a provider used by any role has no API key set."""
+        missing = sorted({
+            PROVIDER_ENV_KEYS[m.provider]
+            for m in self.roles.values()
+            if not os.environ.get(PROVIDER_ENV_KEYS[m.provider])
+        })
+        if missing:
+            raise RuntimeError(
+                f"Missing API key(s): {', '.join(missing)}. Set them in {PROJECT_ROOT / '.env'}.")
+
+
+_ROLE_NAMES = ("planner", "coder", "critic")
+_FIELD_NAMES = {f.name for f in fields(AppConfig)}
+
+
+def get_config(overrides: dict | None = None, *, model: str | None = None,
+               provider: str | None = None) -> AppConfig:
+    """Return the default config with `overrides` applied.
+
+    `overrides` may set top-level fields ({"max_iters": 10}) or individual role
+    fields ({"coder": {"model": "gemini-3.5-flash", "provider": "google"}}).
+    `model` / `provider` set the same LLM for all three roles (applied first).
+    """
+    cfg = AppConfig()
+
+    if model or provider:
+        role_changes = {k: v for k, v in (("model", model), ("provider", provider)) if v}
+        cfg = replace(cfg, **{role: replace(getattr(cfg, role), **role_changes)
+                              for role in _ROLE_NAMES})
+
+    if not overrides:
+        return cfg
+
+    unknown = set(overrides) - _FIELD_NAMES
+    if unknown:
+        raise KeyError(f"Unknown config field(s): {sorted(unknown)}")
+
+    changes = {}
+    for key, value in overrides.items():
+        if key in _ROLE_NAMES and isinstance(value, dict):
+            changes[key] = replace(getattr(cfg, key), **value)
+        else:
+            changes[key] = value
+    return replace(cfg, **changes)
+
+
+# Default configuration, importable as `from athena_ode.config import config`.
+config = get_config()

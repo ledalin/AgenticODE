@@ -1,0 +1,14 @@
+Metadata-Version: 2.4
+Name: athena_ode
+Version: 0.1.0
+Requires-Python: >=3.12
+Requires-Dist: langchain
+Requires-Dist: langchain-google-genai
+Requires-Dist: langchain-groq
+Requires-Dist: openai
+Requires-Dist: python-dotenv
+Requires-Dist: numpy
+Requires-Dist: pandas
+Requires-Dist: matplotlib
+Requires-Dist: google-generativeai
+Requires-Dist: google-genai
