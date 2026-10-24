@@ -34,7 +34,8 @@ class ModelConfig:
 
 
 def _default_model() -> ModelConfig:
-    return ModelConfig(model="openai/gpt-oss-120b", provider="groq")
+    #return ModelConfig(model="openai/gpt-oss-120b", provider="groq")
+    return ModelConfig(model="gemini-3.8-flash", provider="google")
 
 
 @dataclass(frozen=True)

@@ -1,0 +1,4 @@
+{
+    "problem_name": "damped_oscillator",
+    "problem": "Consider the damped harmonic oscillator\n$$\\ddot{x}(t) + 2\\gamma\\,\\dot{x}(t) + \\omega_0^2\\,x(t) = 0$$\nwith damping $\\gamma = 0.1$ and natural frequency $\\omega_0 = 2$. The oscillator is released from rest at $x(0) = 1$, $\\dot{x}(0) = 0$.\nSolve the equation numerically on the interval $t \\in [0, 20]$ and plot $x(t)$."
+}
