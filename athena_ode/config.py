@@ -5,13 +5,10 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-# Project root = the folder containing pyproject.toml (one level above this package).
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
-# Load API keys from <project root>/.env, independent of the current working directory.
 load_dotenv(PROJECT_ROOT / ".env")
 
-# Supported LLM providers and the environment variable holding each one's API key.
 PROVIDER_ENV_KEYS = {
     "google": "GOOGLE_API_KEY",
     "groq": "GROQ_API_KEY",
@@ -20,7 +17,6 @@ PROVIDER_ENV_KEYS = {
 
 @dataclass(frozen=True)
 class ModelConfig:
-    """Which LLM plays a role (planner, coder or critic)."""
     model: str
     provider: str
     temperature: float = 0.0
@@ -40,7 +36,6 @@ def _default_model() -> ModelConfig:
 
 @dataclass(frozen=True)
 class AppConfig:
-    """All settings for one run of the agentic loop."""
 
     # --- Agents ---
     planner: ModelConfig = field(default_factory=_default_model)
