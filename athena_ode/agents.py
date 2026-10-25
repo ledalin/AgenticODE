@@ -1,11 +1,11 @@
 from .config import AppConfig
 from .llm import call_code
-from .prompts import CODER_SYSTEM
+from .prompts import CODING_AGENT_SYSTEM_PROMPT
 
 
 def write_code(problem: str, cfg: AppConfig, plan = None) -> str:
     """Ask the coder LLM for a Python script that solves `problem`."""
-    return call_code(cfg.coder, CODER_SYSTEM, problem,
+    return call_code(cfg.coder, CODING_AGENT_SYSTEM_PROMPT, problem,
                      retries=cfg.llm_retries, role="coder")
 
 
