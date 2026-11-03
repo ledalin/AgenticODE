@@ -48,6 +48,9 @@ class AppConfig:
 
     # --- Execution ---
     exec_timeout: int = 120                    # seconds before a generated script is killed
+    exec_memory_mb: int = 4096                 # address-space limit per process
+    exec_file_mb: int = 100                    # maximum size of any file it writes, logs included
+    exec_max_procs: int = 256                  # maximum processes and threads
     python_executable: str = sys.executable    # interpreter that runs generated code
     runs_dir: Path = PROJECT_ROOT / "runs"     # created by the loop when a run starts
 
@@ -57,7 +60,8 @@ class AppConfig:
     self_conv_tol: float = 1e-4        # max relative endpoint difference between the two runs
 
     def __post_init__(self):
-        for name in ("max_iters", "exec_timeout", "rtol_refine_factor"):
+        for name in ("max_iters", "exec_timeout", "exec_memory_mb", "exec_file_mb",
+                     "exec_max_procs", "rtol_refine_factor"):
             if getattr(self, name) <= 0:
                 raise ValueError(f"{name} must be positive, got {getattr(self, name)}.")
         if self.llm_retries < 0:
