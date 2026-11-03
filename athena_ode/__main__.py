@@ -7,7 +7,8 @@ import logging
 import sys
 
 from .agents import write_code
-from .config import config
+from .config import config, PROJECT_ROOT
+from .prompts import generate_problem_prompt
 
 
 def main():
@@ -16,7 +17,11 @@ def main():
     with open(sys.argv[1]) as f:
         task = json.load(f)
 
-    code = write_code(task["problem"], config)
+    #input prompt is just the problem from the json right now
+    #code = write_code(task["problem"], config)
+
+    problem_prompt = generate_problem_prompt(task["problem"], str(PROJECT_ROOT / "solver_template.py"))
+    code = write_code(problem_prompt, config)
 
     out_dir = config.runs_dir / task["problem_name"]
     out_dir.mkdir(parents=True, exist_ok=True)

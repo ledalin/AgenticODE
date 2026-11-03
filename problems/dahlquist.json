@@ -1,0 +1,4 @@
+{
+    "problem_name": "dahlquist",
+    "problem": "consider the dahlquist test equation \\dot{x}t = \\lambda x(t)"
+}

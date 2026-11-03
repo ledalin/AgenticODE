@@ -179,3 +179,4 @@ def call_code(cfg: ModelConfig, system: str, user: str, *,
     """
     return _call_with_retries(cfg, system, user,
                               lambda text: extract_code(text, language), retries, role)
+
