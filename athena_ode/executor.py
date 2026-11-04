@@ -20,7 +20,7 @@ from .config import AppConfig
 
 logger = logging.getLogger("athena_ode.executor")
 
-MB = 1024 * 1024
+MB = 1024 * 1024   #one megabyte in bytes
 SANDBOX_ENV = {
     "PATH": "/usr/bin:/bin",
     "HOME": "/tmp",
@@ -45,7 +45,7 @@ class ExecResult:
         return self.returncode == 0 and not self.timed_out
 
 
-def _sandbox_command(script: Path, output_dir: Path, cfg: AppConfig) -> list[str]:
+def _sandbox_command(script: Path, output_dir: Path, cfg: AppConfig) -> list[str]:    #construct list of command line arguments will be passed to subprocess.Popen()
     bwrap, prlimit = shutil.which("bwrap"), shutil.which("prlimit")
     if not bwrap or not prlimit:
         raise RuntimeError(
