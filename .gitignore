@@ -2,3 +2,13 @@
 .env
 runs/
 athena_ode/__pycache__/
+
+# LaTeX build artifacts
+*.aux
+*.log
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+*.out
+*.toc
+*.pdf

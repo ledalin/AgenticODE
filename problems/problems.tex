@@ -1,0 +1,32 @@
+\documentclass[11pt]{article}
+\usepackage[a4paper,margin=2.5cm]{geometry}
+\usepackage{amsmath,amssymb}
+
+\title{AthenaODE --- Problem Set}
+\date{}
+
+\begin{document}
+\maketitle
+
+\section{Dahlquist test equation}
+\label{sec:dahlquist}
+\emph{Source: \texttt{dahlquist.json}}
+
+Consider the Dahlquist test equation
+\[
+  \dot{x}(t) = \lambda\, x(t).
+\]
+
+\section{Damped harmonic oscillator}
+\label{sec:damped_oscillator}
+\emph{Source: \texttt{damped\_oscillator.json}}
+
+Consider the damped harmonic oscillator
+\[
+  \ddot{x}(t) + 2\gamma\,\dot{x}(t) + \omega_0^2\,x(t) = 0
+\]
+with damping $\gamma = 0.1$ and natural frequency $\omega_0 = 2$.
+The oscillator is released from rest at $x(0) = 1$, $\dot{x}(0) = 0$.
+Solve the equation numerically on the interval $t \in [0, 20]$ and plot $x(t)$.
+
+\end{document}
