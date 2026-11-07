@@ -50,7 +50,7 @@ def main():
     result = run_script(solver_path, config)
     status = "timed out" if result.timed_out else f"exit code {result.returncode}"
     print(f"Solver finished ({status}) in {result.duration:.1f}s")
-    print(f"Output: {result.stdout_path}\nErrors: {result.stderr_path}\nFiles:  {result.output_dir}")
+    print(f"Result: {result.result_path}\nFiles:  {result.output_dir}")
 
     #evaluation = evaluate()
 

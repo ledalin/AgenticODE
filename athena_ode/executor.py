@@ -4,23 +4,34 @@ Generated code is untrusted, so it runs under bubblewrap with no network, no
 access to the home directory (.env included), no inherited environment variables
 and limits on memory, file size and process count. The only place it can write
 to on disk is a fresh output folder next to the script, which also becomes its
-working directory. solver.py and the logs stay outside that folder, so the script
+working directory. solver.py and run.json stay outside that folder, so the script
 cannot replace them with symlinks that a later run would follow.
+
+The script is started through sandbox_runner.py, which records what its solve()
+function returns. Exit code, stdout, stderr and that result are written to
+run.json next to the script.
 """
+import json
 import logging
 import os
 import shutil
 import signal
+import stat
 import subprocess
+import tempfile
 import time
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from .config import AppConfig
 
 logger = logging.getLogger("athena_ode.executor")
 
 MB = 1024 * 1024   #one megabyte in bytes
+MAX_LOG_CHARS = 100_000            # stdout/stderr kept in run.json (the end, where errors are)
+RUNNER = Path(__file__).with_name("sandbox_runner.py")
+SOLVE_RESULT_FILE = ".athena_solve_result.json"   # written by the runner into the output folder
 SANDBOX_ENV = {
     "PATH": "/usr/bin:/bin",
     "HOME": "/tmp",
@@ -36,13 +47,28 @@ class ExecResult:
     returncode: int
     timed_out: bool
     duration: float
-    stdout_path: Path
-    stderr_path: Path
+    stdout: str
+    stderr: str
+    solve_calls: int          # how often the script called solve()
+    solve_result: Any         # what solve() returned last; None unless the run succeeded
     output_dir: Path
+    result_path: Path         # run.json
 
     @property
     def ok(self) -> bool:
         return self.returncode == 0 and not self.timed_out
+
+    def to_dict(self) -> dict:
+        return {
+            "success": self.ok,
+            "exit_code": self.returncode,
+            "timed_out": self.timed_out,
+            "duration_s": round(self.duration, 3),
+            "stdout": self.stdout,
+            "stderr": self.stderr,
+            "solve_calls": self.solve_calls,
+            "solve_result": self.solve_result,
+        }
 
 
 def _sandbox_command(script: Path, output_dir: Path, cfg: AppConfig) -> list[str]:    #construct list of command line arguments will be passed to subprocess.Popen()
@@ -62,6 +88,7 @@ def _sandbox_command(script: Path, output_dir: Path, cfg: AppConfig) -> list[str
         "--proc", "/proc",
         "--dev", "/dev",
         "--tmpfs", "/tmp",
+        "--ro-bind", str(RUNNER), str(RUNNER),
         "--ro-bind", str(script), str(script),
         "--bind", str(output_dir), str(output_dir),
         "--chdir", str(output_dir),
@@ -70,17 +97,48 @@ def _sandbox_command(script: Path, output_dir: Path, cfg: AppConfig) -> list[str
         f"--fsize={cfg.exec_file_mb * MB}",
         f"--nproc={cfg.exec_max_procs}",
         "--core=0",
-        str(python), "-I", str(script),
+        str(python), "-I", str(RUNNER), str(script), str(output_dir / SOLVE_RESULT_FILE),
     ]
     return command
+
+
+def _read_log(f) -> str:
+    f.seek(0)
+    text = f.read().decode(errors="replace")
+    if len(text) > MAX_LOG_CHARS:
+        text = f"[... {len(text) - MAX_LOG_CHARS} characters truncated ...]\n" + text[-MAX_LOG_CHARS:]
+    return text
+
+
+def _read_untrusted_file(path: Path) -> str | None:
+    """Read a file the sandboxed script could have tampered with: refuse symlinks
+    (which could point at e.g. ~/.ssh) and anything that is not a regular file."""
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except OSError:
+        return None
+    with os.fdopen(fd, "rb") as f:
+        if not stat.S_ISREG(os.fstat(f.fileno()).st_mode):
+            return None
+        return f.read().decode(errors="replace")
+
+
+def _read_solve_result(output_dir: Path) -> dict:
+    path = output_dir / SOLVE_RESULT_FILE
+    text = _read_untrusted_file(path)
+    path.unlink(missing_ok=True)
+    try:
+        return json.loads(text) if text else {}
+    except json.JSONDecodeError:
+        return {}
 
 
 def run_script(script: Path, cfg: AppConfig) -> ExecResult:
     """Run `script` in the sandbox and wait for it, killing it after cfg.exec_timeout.
 
-    stdout and stderr go to <script>.out and <script>.err; files the script
-    creates end up in the `output` folder next to it. A failing script is not an
-    error here: check ExecResult.ok.
+    Writes run.json next to the script; files the script creates end up in the
+    `output` folder next to it. A failing script is not an error here: check
+    ExecResult.ok.
     """
     script = Path(script).resolve()
     # The script's folder gets a writable mount, so it must never be anything but a run folder.
@@ -91,12 +149,13 @@ def run_script(script: Path, cfg: AppConfig) -> ExecResult:
     shutil.rmtree(output_dir, ignore_errors=True)
     output_dir.mkdir()
     command = _sandbox_command(script, output_dir, cfg)
-    stdout_path, stderr_path = script.with_suffix(".out"), script.with_suffix(".err")
 
     logger.info("running %s (timeout %ds)", script, cfg.exec_timeout)
     start = time.perf_counter()
     timed_out = False
-    with open(stdout_path, "w") as stdout, open(stderr_path, "w") as stderr:
+    # Temporary files rather than pipes: the sandbox's file-size limit bounds them,
+    # and a script printing a lot can never block on a full pipe.
+    with tempfile.TemporaryFile() as stdout, tempfile.TemporaryFile() as stderr:
         # start_new_session puts everything the script starts in one process group to kill.
         process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=stdout, stderr=stderr,
                                    env=SANDBOX_ENV, start_new_session=True)
@@ -106,8 +165,19 @@ def run_script(script: Path, cfg: AppConfig) -> ExecResult:
             timed_out = True
             os.killpg(process.pid, signal.SIGKILL)
             process.wait()
-    duration = time.perf_counter() - start
+        duration = time.perf_counter() - start
+        stdout_text, stderr_text = _read_log(stdout), _read_log(stderr)
     logger.info("finished with exit code %d in %.1fs%s", process.returncode, duration,
                 " (timed out)" if timed_out else "")
 
-    return ExecResult(process.returncode, timed_out, duration, stdout_path, stderr_path, output_dir)
+    solve = _read_solve_result(output_dir)
+    ok = process.returncode == 0 and not timed_out
+    result = ExecResult(
+        returncode=process.returncode, timed_out=timed_out, duration=duration,
+        stdout=stdout_text, stderr=stderr_text,
+        solve_calls=solve.get("calls", 0) if isinstance(solve.get("calls"), int) else 0,
+        solve_result=solve.get("result") if ok else None,
+        output_dir=output_dir, result_path=script.parent / "run.json",
+    )
+    result.result_path.write_text(json.dumps(result.to_dict(), indent=2))
+    return result
