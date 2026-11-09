@@ -1,11 +1,8 @@
-"""Compare a run's solution with a reference solution.
-
+"""
 Each problem has an evaluator subclass that knows the correct ODE: the state
 names, the initial condition and the right-hand side (and optionally the exact
-solution). The reference is computed on exactly the time points the script's
-solve() returned, so no interpolation of the generated solution is needed.
-Everything about the reference lives in the subclass; the problem JSON only
-holds the problem text.
+solution). The reference solution is computed the time points the script's
+solve() returned (run.json).
 
 Usage on an existing run (the problem name is the run's parent folder):
     python -m athena_ode.evaluator runs/damped_oscillator/<timestamp>
