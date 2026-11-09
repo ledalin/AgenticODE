@@ -11,7 +11,7 @@ from .agents import write_code
 from .config import config, PROJECT_ROOT
 from .executor import run_script
 from .prompts import generate_problem_prompt
-from .evaluator import evaluate
+from .evaluator import evaluate_run
 
 
 def create_run_dir(problem_name: str) -> Path:
@@ -34,9 +34,6 @@ def main():
     with open(sys.argv[1]) as f:
         task = json.load(f)
 
-    #input prompt is just the problem from the json right now
-    #code = write_code(task["problem"], config)
-
     problem_prompt = generate_problem_prompt(task["problem"], str(PROJECT_ROOT / "solver_template.py"))
     code = write_code(problem_prompt, config)
 
@@ -52,7 +49,14 @@ def main():
     print(f"Solver finished ({status}) in {result.duration:.1f}s")
     print(f"Result: {result.result_path}\nFiles:  {result.output_dir}")
 
-    #evaluation = evaluate()
+    report = evaluate_run(out_dir, task["problem_name"])
+    if report is None:
+        print(f"No evaluator for {task['problem_name']!r}, skipping evaluation")
+    else:
+        verdict = "PASSED" if report["passed"] else "FAILED"
+        print(f"Evaluation {verdict}: {'; '.join(report['problems']) or 'max relative error %.2e' % report['max_rel_err']}")
+    
+        
 
 
 if __name__ == "__main__":

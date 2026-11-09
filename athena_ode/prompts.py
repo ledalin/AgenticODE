@@ -40,9 +40,11 @@ Requirements:
 '''
 
 
-PLANNER_AGENT_SYSTEM_PROMPT = ""
+STRATEGIST_AGENT_SYSTEM_PROMPT = ""
 
 CRITIC_AGENT_SYSTEM_PROMPT = ""
+
+DEBUG_PROMPT = ""
 
 def file_to_string(file_path):
     with open(file_path) as f:
@@ -53,4 +55,6 @@ def generate_problem_prompt(problem: str, template_path: str):
     solver_template_string = file_to_string(template_path)
     problem_prompt = PROBLEM_PROMPT.format(problem_description=problem, solver_template=solver_template_string)
     return problem_prompt
+
+
 
