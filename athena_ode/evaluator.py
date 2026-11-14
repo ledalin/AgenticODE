@@ -4,7 +4,7 @@ names, the initial condition and the right-hand side (and optionally the exact
 solution). The reference solution is computed the time points the script's
 solve() returned (run.json).
 
-Usage on an existing run (the problem name is the run's parent folder):
+Usage on an existing run (evaluates its last attempt):
     python -m athena_ode.evaluator runs/damped_oscillator/<timestamp>
 """
 import json
@@ -123,7 +123,7 @@ class BaseEvaluator:
             worst = int(np.argmax(err))
             per_state[state] = {
                 "max_rel_err": float(err[worst]),
-                "rms_rel_err": float(np.sqrt(np.mean(err ** 2))),
+                "rms_rel_err": float(np.sqrt(np.mean(err ** 2))),  #root-mean-squared relative error
                 "worst_t": float(t[worst]),
                 "scale": scale,
             }
@@ -182,6 +182,11 @@ def evaluate_run(run_dir: Path, problem_name: str) -> dict | None:
 
 
 if __name__ == "__main__":
-    run_dir = Path(sys.argv[1])
-    report = evaluate_run(run_dir, run_dir.parent.name)
-    print(json.dumps(report, indent=2) if report else f"no evaluator for {run_dir.parent.name!r}")
+    from .config import config
+    run_dir = Path(sys.argv[1]).resolve()
+    problem_name = run_dir.relative_to(config.runs_dir.resolve()).parts[0]
+    attempt_dirs = sorted(run_dir.glob("attempt_*"), key=lambda d: int(d.name.split("_")[1]))
+    if attempt_dirs:                      # a run folder: evaluate its last attempt
+        run_dir = attempt_dirs[-1]
+    report = evaluate_run(run_dir, problem_name)
+    print(json.dumps(report, indent=2) if report else f"no evaluator for {problem_name!r}")

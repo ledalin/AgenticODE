@@ -45,6 +45,7 @@ class AppConfig:
     # --- Loop ---
     max_iters: int = 5           # maximum code -> run -> verify -> critique iterations
     llm_retries: int = 2         # re-prompts when an LLM returns unparseable JSON
+    max_debug_attempts: int = 3  # times the coder may fix a script that crashed
 
     # --- Execution ---
     exec_timeout: int = 120                    # seconds before a generated script is killed
@@ -64,8 +65,9 @@ class AppConfig:
                      "exec_max_procs", "rtol_refine_factor"):
             if getattr(self, name) <= 0:
                 raise ValueError(f"{name} must be positive, got {getattr(self, name)}.")
-        if self.llm_retries < 0:
-            raise ValueError(f"llm_retries must be >= 0, got {self.llm_retries}.")
+        for name in ("llm_retries", "max_debug_attempts"):
+            if getattr(self, name) < 0:
+                raise ValueError(f"{name} must be >= 0, got {getattr(self, name)}.")
         # Accept plain strings for paths (e.g. from the CLI or a JSON override).
         object.__setattr__(self, "runs_dir", Path(self.runs_dir))
 

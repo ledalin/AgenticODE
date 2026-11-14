@@ -7,9 +7,9 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-from .agents import write_code
+from .agents import fix_code, write_code
 from .config import config, PROJECT_ROOT
-from .executor import run_script
+from .executor import failure_reason, run_script
 from .prompts import generate_problem_prompt
 from .evaluator import evaluate_run
 
@@ -35,28 +35,44 @@ def main():
         task = json.load(f)
 
     problem_prompt = generate_problem_prompt(task["problem"], str(PROJECT_ROOT / "solver_template.py"))
+    run_dir = create_run_dir(task["problem_name"])
+
+    # Self-debug loop: write a script, run it, and let the coder fix it while it crashes.
     code = write_code(problem_prompt, config)
+    attempts = []
+    for n in range(1, config.max_debug_attempts + 2):      # first attempt + the fixes
+        attempt_dir = run_dir / f"attempt_{n}"
+        attempt_dir.mkdir()
+        solver_path = attempt_dir / "solver.py"
+        solver_path.write_text(code)
 
-    print("Script has been generated")
-    out_dir = create_run_dir(task["problem_name"])
-    solver_path = out_dir / "solver.py"
-    solver_path.write_text(code)
-    print(f"Solver saved to {solver_path}")
+        print(f"Attempt {n}: running {solver_path}")
+        result = run_script(solver_path, config)
+        failure = failure_reason(result, config)
+        attempts.append({"attempt": n, "success": failure is None, "failure": failure,
+                         "duration_s": round(result.duration, 3)})
+        print(f"Attempt {n}: {failure or 'ran successfully'} ({result.duration:.1f}s)")
 
-    print("running script now")
-    result = run_script(solver_path, config)
-    status = "timed out" if result.timed_out else f"exit code {result.returncode}"
-    print(f"Solver finished ({status}) in {result.duration:.1f}s")
-    print(f"Result: {result.result_path}\nFiles:  {result.output_dir}")
+        if failure is None or n > config.max_debug_attempts:
+            break
+        fixed = fix_code(problem_prompt, code, result, config)
+        if fixed == code:
+            print("The coder returned the same script again, giving up")
+            break
+        code = fixed
 
-    report = evaluate_run(out_dir, task["problem_name"])
+    report = evaluate_run(attempt_dir, task["problem_name"])
     if report is None:
         print(f"No evaluator for {task['problem_name']!r}, skipping evaluation")
     else:
         verdict = "PASSED" if report["passed"] else "FAILED"
         print(f"Evaluation {verdict}: {'; '.join(report['problems']) or 'max relative error %.2e' % report['max_rel_err']}")
-    
-        
+
+    summary = {"problem_name": task["problem_name"], "success": attempts[-1]["success"],
+               "n_attempts": len(attempts), "attempts": attempts,
+               "evaluation_passed": report["passed"] if report else None}
+    (run_dir / "summary.json").write_text(json.dumps(summary, indent=2))
+    print(f"Run folder: {run_dir}")
 
 
 if __name__ == "__main__":

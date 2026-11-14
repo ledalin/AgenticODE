@@ -44,7 +44,31 @@ STRATEGIST_AGENT_SYSTEM_PROMPT = ""
 
 CRITIC_AGENT_SYSTEM_PROMPT = ""
 
-DEBUG_PROMPT = ""
+DEBUG_PROMPT = '''
+A script you wrote for the task below failed when it was executed. Fix it.
+
+=== ORIGINAL TASK ===
+{problem_prompt}
+
+=== YOUR SCRIPT ===
+```python
+{code}
+```
+
+=== WHAT HAPPENED ===
+{failure}
+
+=== END OF STDERR ===
+{stderr}
+
+=== EXECUTION ENVIRONMENT ===
+The script runs with no network access. It can only write files in its current
+working directory. Limits: {timeout} seconds of run time, {memory_mb} MB of memory.
+
+Find the cause of the failure and return the complete corrected script. It must
+still fulfil every requirement of the original task. Change only what is needed
+to fix the problem.
+'''
 
 def file_to_string(file_path):
     with open(file_path) as f:
@@ -56,5 +80,15 @@ def generate_problem_prompt(problem: str, template_path: str):
     problem_prompt = PROBLEM_PROMPT.format(problem_description=problem, solver_template=solver_template_string)
     return problem_prompt
 
+def generate_debug_prompt(problem_prompt: str, code: str, failure: str, stderr: str,
+                          timeout: int, memory_mb: int, max_stderr_lines: int = 60) -> str:
+    """Prompt asking the coder to fix `code`. Only the end of stderr is included:
+    that is where a traceback names the error."""
+    lines = stderr.strip().splitlines()
+    if len(lines) > max_stderr_lines:
+        lines = [f"[... {len(lines) - max_stderr_lines} earlier lines omitted ...]"] + lines[-max_stderr_lines:]
+    return DEBUG_PROMPT.format(problem_prompt=problem_prompt, code=code, failure=failure,
+                               stderr="\n".join(lines) or "(empty)",
+                               timeout=timeout, memory_mb=memory_mb)
 
 

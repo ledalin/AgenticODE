@@ -71,6 +71,33 @@ class ExecResult:
         }
 
 
+def failure_reason(result: ExecResult, cfg: AppConfig) -> str | None:
+    """One sentence saying why a run failed, for the coder to act on; None if it worked.
+
+    Only covers what the script's author could observe themselves (crash, timeout,
+    solve() not usable), never whether the solution is correct.
+    """
+    if result.timed_out:
+        return (f"The script was killed because it ran longer than the time limit of "
+                f"{cfg.exec_timeout} seconds.")
+    code = result.returncode
+    if code != 0:
+        number = -code if code < 0 else code - 128     # killed by a signal: -N, or 128+N via bwrap
+        try:
+            name = signal.Signals(number).name
+        except ValueError:
+            return f"The script exited with exit code {code}."
+        return (f"The script was killed by signal {name}. The limits are {cfg.exec_memory_mb} MB "
+                f"of memory and {cfg.exec_file_mb} MB per written file.")
+    if result.solve_calls == 0:
+        return ("The script ran without errors but never called the top-level solve() function. "
+                "It must call solve(t_eval) when it is run.")
+    if not isinstance(result.solve_result, dict):
+        return (f"solve() returned a {type(result.solve_result).__name__}, "
+                f"but it must return the dict described in the template.")
+    return None
+
+
 def _sandbox_command(script: Path, output_dir: Path, cfg: AppConfig) -> list[str]:    #construct list of command line arguments will be passed to subprocess.Popen()
     bwrap, prlimit = shutil.which("bwrap"), shutil.which("prlimit")
     if not bwrap or not prlimit:
