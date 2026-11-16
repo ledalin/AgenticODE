@@ -26,9 +26,7 @@ class LLMError(RuntimeError):
     """The model could not produce a usable answer after all retries."""
 
 
-# ---------------------------------------------------------------------------
 # Model construction
-# ---------------------------------------------------------------------------
 
 @lru_cache(maxsize=None)
 def make_chat_model(cfg: ModelConfig) -> BaseChatModel:
@@ -46,9 +44,7 @@ def make_chat_model(cfg: ModelConfig) -> BaseChatModel:
     raise ValueError(f"No chat model implemented for provider {cfg.provider!r}.")
 
 
-# ---------------------------------------------------------------------------
 # Response parsing
-# ---------------------------------------------------------------------------
 
 _FENCE_RE = re.compile(r"```[ \t]*([\w+-]*)[ \t]*\n(.*?)```", re.DOTALL)
 # A backslash not starting a valid JSON escape (e.g. LaTeX "\in", "\frac").
@@ -107,9 +103,8 @@ def extract_code(text: str, language: str = "python") -> str:
     return max(pool, key=len).strip() + "\n"
 
 
-# ---------------------------------------------------------------------------
 # Calls
-# ---------------------------------------------------------------------------
+
 
 def _invoke(cfg: ModelConfig, messages: list[BaseMessage], role: str, attempt: int) -> str:
     print("creating chat model...")
