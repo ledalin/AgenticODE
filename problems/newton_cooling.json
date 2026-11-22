@@ -1,0 +1,4 @@
+{
+    "problem_name": "newton_cooling",
+    "problem": "A cup of coffee cools according to Newton's law of cooling\n$$\\dot{T}(t) = -k\\,\\bigl(T(t) - T_{\\mathrm{env}}\\bigr)$$\nwhere $T(t)$ is the temperature of the coffee in degrees Celsius and $t$ is the time in minutes. The room temperature is $T_{\\mathrm{env}} = 20$ and the cooling constant is $k = 0.1$ per minute. At $t = 0$ the coffee has the temperature $T(0) = 90$.\nSolve the equation numerically on the interval $t \\in [0, 60]$ and plot $T(t)$."
+}

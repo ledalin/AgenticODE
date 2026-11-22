@@ -14,8 +14,10 @@
 
 Consider the Dahlquist test equation
 \[
-  \dot{x}(t) = \lambda\, x(t).
+  \dot{x}(t) = \lambda\, x(t)
 \]
+with $\lambda = -2$ and the initial condition $x(0) = 1$.
+Solve the equation numerically on the interval $t \in [0, 5]$.
 
 \section{Damped harmonic oscillator}
 \label{sec:damped_oscillator}
@@ -28,5 +30,40 @@ Consider the damped harmonic oscillator
 with damping $\gamma = 0.1$ and natural frequency $\omega_0 = 2$.
 The oscillator is released from rest at $x(0) = 1$, $\dot{x}(0) = 0$.
 Solve the equation numerically on the interval $t \in [0, 20]$ and plot $x(t)$.
+
+\section{Newton's law of cooling}
+\label{sec:newton_cooling}
+\emph{Source: \texttt{newton\_cooling.json}}
+
+A cup of coffee cools according to Newton's law of cooling
+\[
+  \dot{T}(t) = -k\,\bigl(T(t) - T_{\mathrm{env}}\bigr)
+\]
+where $T(t)$ is the temperature of the coffee in degrees Celsius and $t$ is the time in minutes.
+The room temperature is $T_{\mathrm{env}} = 20$ and the cooling constant is $k = 0.1$ per minute.
+At $t = 0$ the coffee has the temperature $T(0) = 90$.
+Solve the equation numerically on the interval $t \in [0, 60]$ and plot $T(t)$.
+
+\section{Robertson kinetics}
+\label{sec:robertson_kinetics}
+\emph{Source: \texttt{robertson\_kinetics.json}}
+
+Consider the Robertson chemical kinetics problem
+\[
+  \dot{y}(t) = f\bigl(y(t)\bigr), \qquad y(0) = y_0,
+  \qquad y(t) \in \mathbb{R}^3,
+\]
+where $f$ is defined by
+\[
+  f(y) =
+  \begin{pmatrix}
+    -0.04\,y_1 + 10^4\, y_2 y_3 \\
+    0.04\,y_1 - 10^4\, y_2 y_3 - 3 \cdot 10^7\, y_2^2 \\
+    3 \cdot 10^7\, y_2^2
+  \end{pmatrix}
+\]
+and the initial vector is $y_0 = (1, 0, 0)^T$.
+Solve the equation numerically on the interval $t \in [0, 40]$ and plot
+the components $y_1(t)$, $y_2(t)$ and $y_3(t)$.
 
 \end{document}

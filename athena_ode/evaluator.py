@@ -158,8 +158,41 @@ class DampedOscillatorEvaluator(BaseEvaluator):
         return np.vstack([x, v])
 
 
+class DahlquistEvaluator(BaseEvaluator):
+    """x' = lambda*x, x(0) = 1, lambda = -2, on [0, 5]."""
+    states = ["x"]
+    lam = -2.0
+
+    def y0(self):
+        return np.array([1.0])
+
+    def rhs(self, t, y):
+        return self.lam * y
+
+    def exact(self, t):
+        return np.exp(self.lam * t)[None, :]     # shape (1, len(t))
+
+
+class NewtonCoolingEvaluator(BaseEvaluator):
+    """T' = -k*(T - T_env), T(0) = 90, k = 0.1, T_env = 20, on [0, 60]."""
+    states = ["T"]
+    aliases = {"T": ["temperature", "temp", "theta", "u"]}
+    k, T_env, T0 = 0.1, 20.0, 90.0
+
+    def y0(self):
+        return np.array([self.T0])
+
+    def rhs(self, t, y):
+        return -self.k * (y - self.T_env)
+
+    def exact(self, t):
+        return (self.T_env + (self.T0 - self.T_env) * np.exp(-self.k * t))[None, :]
+
+
 EVALUATORS: dict[str, type[BaseEvaluator]] = {
     "damped_oscillator": DampedOscillatorEvaluator,
+    "dahlquist": DahlquistEvaluator,
+    "newton_cooling": NewtonCoolingEvaluator,
 }
 
 
