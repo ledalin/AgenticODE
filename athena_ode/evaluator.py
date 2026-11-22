@@ -4,6 +4,10 @@ names, the initial condition and the right-hand side (and optionally the exact
 solution). The reference solution is computed the time points the script's
 solve() returned (run.json).
 
+Without an exact solution the reference is computed numerically with
+`ref_method` and checked against a second method (`ref_check_method`); a stiff
+system needs implicit methods for both, ideally with an analytical Jacobian (`jac`).
+
 Usage on an existing run (evaluates its last attempt):
     python -m athena_ode.evaluator runs/damped_oscillator/<timestamp>
 """
@@ -16,6 +20,7 @@ import numpy as np
 from scipy.integrate import solve_ivp
 
 REF_RTOL, REF_ATOL = 1e-12, 1e-14   # reference solver tolerances
+IMPLICIT_METHODS = {"Radau", "BDF", "LSODA"}   # the solve_ivp methods that use a Jacobian
 
 
 def _normalize(name) -> str:
@@ -29,7 +34,15 @@ class BaseEvaluator:
     states: list[str]                      # reference state names, in reference order
     aliases: dict[str, list[str]] = {}     # other accepted names, e.g. {"x_dot": ["v"]}
     t0: float = 0.0
-    tol: float = 1e-4                      # max allowed error, relative to each state's magnitude
+    tol: float | dict[str, float] = 1e-4   # max allowed error relative to each state's magnitude;
+                                           # a dict sets it per state, e.g. {"x": 1e-4, "v": 1e-3}
+    ref_method: str = "DOP853"             # reference solver when there is no exact solution
+    ref_check_method: str = "Radau"        # second solver, to check the reference is trustworthy
+    jac = None                             # subclasses may define jac(self, t, y) -> (n, n) array
+
+    # One reference per evaluator class, reused while later runs stay inside its time range:
+    # {class: (t_end, dense solution, check against ref_check_method)}
+    _ref_cache: dict = {}
 
     def y0(self) -> np.ndarray:
         raise NotImplementedError
@@ -43,15 +56,51 @@ class BaseEvaluator:
 
     # --- reference -----------------------------------------------------------
 
-    def reference_solution(self, t: np.ndarray) -> np.ndarray:
+    def extra_checks(self, t: np.ndarray, y: np.ndarray) -> dict[str, dict]:
+        """Problem-specific checks that need no reference, e.g. conservation laws.
+        `y` is in reference state order. Build each entry with self.limit(); a failed
+        check fails the evaluation."""
+        return {}
+
+    @staticmethod
+    def limit(value: float, max: float | None = None, min: float | None = None) -> dict:
+        """Entry for extra_checks: passes if min <= value <= max."""
+        value = float(value)
+        passed = (max is None or value <= max) and (min is None or value >= min)
+        return {"value": value, "max": max, "min": min, "passed": bool(passed)}
+
+    def tol_for(self, state: str) -> float:
+        return float(self.tol[state] if isinstance(self.tol, dict) else self.tol)
+
+    def _solve_reference(self, method: str, t_end: float):
+        kwargs = {"jac": self.jac} if self.jac is not None and method in IMPLICIT_METHODS else {}
+        sol = solve_ivp(self.rhs, (self.t0, t_end), self.y0(), method=method, dense_output=True,
+                        rtol=REF_RTOL, atol=REF_ATOL, **kwargs)
+        if not sol.success:
+            raise RuntimeError(f"reference solver {method} failed: {sol.message}")
+        return sol.sol
+
+    def reference_solution(self, t: np.ndarray) -> tuple[np.ndarray, dict]:
+        """Reference at the time points t, and how it was obtained."""
         y = self.exact(t)
         if y is not None:
-            return np.asarray(y, dtype=float)
-        sol = solve_ivp(self.rhs, (self.t0, t[-1]), self.y0(), method="DOP853",
-                        t_eval=t, rtol=REF_RTOL, atol=REF_ATOL)
-        if not sol.success:
-            raise RuntimeError(f"reference solver failed: {sol.message}")
-        return sol.y
+            return np.asarray(y, dtype=float), {"source": "exact solution"}
+
+        cached = self._ref_cache.get(type(self))
+        if cached is None or cached[0] < t[-1]:
+            main = self._solve_reference(self.ref_method, t[-1])
+            check = self._solve_reference(self.ref_check_method, t[-1])
+            cached = (t[-1], main, check)
+            self._ref_cache[type(self)] = cached
+        _, main, check = cached
+
+        y_ref, y_check = main(t), check(t)
+        scale = np.max(np.abs(y_ref), axis=1, keepdims=True)
+        scale[scale == 0] = 1.0
+        diff = float(np.max(np.abs(y_ref - y_check) / scale))
+        return y_ref, {"source": f"numerical ({self.ref_method})",
+                       "check_method": self.ref_check_method,
+                       "check_max_rel_diff": diff}
 
     # --- checks --------------------------------------------------------------
 
@@ -72,8 +121,8 @@ class BaseEvaluator:
 
     def evaluate(self, run: dict) -> dict:
         """Evaluate one run.json dict. Returns the content of evaluation.json."""
-        tol = self.tol
-        report = {"passed": False, "tol": tol, "reference_states": self.states, "problems": []}
+        report = {"passed": False, "tol": self.tol, "reference_states": self.states,
+                  "problems": [], "warnings": []}
 
         def fail(msg):
             report["problems"].append(msg)
@@ -115,23 +164,43 @@ class BaseEvaluator:
 
         # Compare. The error of each state is scaled by that state's largest
         # reference value, so states crossing zero do not blow up the error.
-        y_ref = self.reference_solution(t)
+        y_ref, ref_info = self.reference_solution(t)
+        report["reference"] = ref_info
+        smallest_tol = min(self.tol_for(state) for state in self.states)
+        if ref_info.get("check_max_rel_diff", 0.0) > smallest_tol / 10:
+            report["warnings"].append(
+                f"reference may be inaccurate: {self.ref_method} and {self.ref_check_method} "
+                f"differ by {ref_info['check_max_rel_diff']:.1e}")
+
         per_state = {}
         for i, (state, row) in enumerate(zip(self.states, rows)):
             scale = float(np.max(np.abs(y_ref[i]))) or 1.0
             err = np.abs(y[row] - y_ref[i]) / scale
             worst = int(np.argmax(err))
+            tol = self.tol_for(state)
             per_state[state] = {
                 "max_rel_err": float(err[worst]),
                 "rms_rel_err": float(np.sqrt(np.mean(err ** 2))),  #root-mean-squared relative error
                 "worst_t": float(t[worst]),
                 "scale": scale,
+                "tol": tol,
+                "passed": bool(err[worst] <= tol),
             }
+            if not per_state[state]["passed"]:
+                report["problems"].append(
+                    f"{state}: max relative error {err[worst]:.3e} exceeds tol {tol:.0e} (at t={t[worst]:.4g})")
         report["errors"] = per_state
         report["max_rel_err"] = max(s["max_rel_err"] for s in per_state.values())
-        report["passed"] = report["max_rel_err"] <= tol
-        if not report["passed"]:
-            report["problems"].append(f"max relative error {report['max_rel_err']:.3e} exceeds tol {tol:.0e}")
+
+        # Problem-specific checks, on y in reference state order.
+        extra = self.extra_checks(t, y[rows])
+        report["extra_checks"] = extra
+        for name, check in extra.items():
+            if not check["passed"]:
+                bounds = " and ".join(f"{k} {check[k]:g}" for k in ("min", "max") if check[k] is not None)
+                report["problems"].append(f"{name} = {check['value']:.3e} violates {bounds}")
+
+        report["passed"] = not report["problems"]
         return report
 
 
@@ -188,11 +257,47 @@ class NewtonCoolingEvaluator(BaseEvaluator):
     def exact(self, t):
         return (self.T_env + (self.T0 - self.T_env) * np.exp(-self.k * t))[None, :]
 
+class RobertsonKineticsEvaluator(BaseEvaluator):
+    """Robertson's stiff chemical kinetics, y(0) = (1, 0, 0):
+        y1' = -0.04*y1 + 1e4*y2*y3
+        y2' =  0.04*y1 - 1e4*y2*y3 - 3e7*y2^2
+        y3' =  3e7*y2^2
+    No exact solution; y2 stays below ~3.7e-5 while y1 and y3 are of order 1."""
+    states = ["y1", "y2", "y3"]
+    aliases = {"y1": ["A", "c1", "x1"], "y2": ["B", "c2", "x2"], "y3": ["C", "c3", "x3"]}
+    tol = {"y1": 1e-4, "y2": 1e-3, "y3": 1e-4}   # y2 is tiny, so allow it a larger relative error
+    ref_method, ref_check_method = "Radau", "BDF"   # stiff: implicit methods only
+    k1, k2, k3 = 0.04, 1e4, 3e7
+
+    def y0(self):
+        return np.array([1.0, 0.0, 0.0])
+
+    def rhs(self, t, y):
+        y1, y2, y3 = y
+        return np.array([-self.k1 * y1 + self.k2 * y2 * y3,
+                         self.k1 * y1 - self.k2 * y2 * y3 - self.k3 * y2 ** 2,
+                         self.k3 * y2 ** 2])
+
+    def jac(self, t, y):
+        y1, y2, y3 = y
+        return np.array([[-self.k1, self.k2 * y3, self.k2 * y2],
+                         [self.k1, -self.k2 * y3 - 2 * self.k3 * y2, -self.k2 * y2],
+                         [0.0, 2 * self.k3 * y2, 0.0]])
+
+    def extra_checks(self, t, y):
+        return {
+            # The three rates sum to zero, so y1 + y2 + y3 = 1 for all time.
+            "mass_balance_max_deviation": self.limit(np.max(np.abs(y.sum(axis=0) - 1.0)), max=1e-6),
+            # Concentrations cannot be negative (tiny negative rounding noise is allowed).
+            "min_concentration": self.limit(np.min(y), min=-1e-8),
+        }
+
 
 EVALUATORS: dict[str, type[BaseEvaluator]] = {
     "damped_oscillator": DampedOscillatorEvaluator,
     "dahlquist": DahlquistEvaluator,
     "newton_cooling": NewtonCoolingEvaluator,
+    "robertson_kinetics": RobertsonKineticsEvaluator,
 }
 
 
