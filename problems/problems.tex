@@ -66,4 +66,39 @@ and the initial vector is $y_0 = (1, 0, 0)^T$.
 Solve the equation numerically on the interval $t \in [0, 500]$ and plot
 the components $y_1(t)$, $y_2(t)$ and $y_3(t)$.
 
+\section{HIRES}
+\label{sec:hires}
+\emph{Source: \texttt{hires.json}}
+
+
+The problem is of the form
+\[
+\frac{dy}{dt} = f(y), \qquad y(0) = y_0,
+\]
+with
+\[
+y \in \mathbb{R}^8, \qquad 0 \leq t \leq 321.8122.
+\]
+
+The function \(f\) is defined by
+\[
+f(y) =
+\begin{pmatrix}
+-1.71y_1 + 0.43y_2 + 8.32y_3 + 0.0007 \\[4pt]
+1.71y_1 - 8.75y_2 \\[4pt]
+-10.03y_3 + 0.43y_4 + 0.035y_5 \\[4pt]
+8.32y_2 + 1.71y_3 - 1.12y_4 \\[4pt]
+-1.745y_5 + 0.43y_6 + 0.43y_7 \\[4pt]
+-280y_6y_8 + 0.69y_4 + 1.71y_5 - 0.43y_6 + 0.69y_7 \\[4pt]
+280y_6y_8 - 1.81y_7 \\[4pt]
+-280y_6y_8 + 1.81y_7
+\end{pmatrix}.
+\]
+
+The initial vector \(y_0\) is given by
+\[
+y_0 = (1,0,0,0,0,0,0,0.0057)^T.
+\]
+Solve the equation numerically on the time interval and plot the solution.
+
 \end{document}

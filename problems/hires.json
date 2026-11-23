@@ -1,0 +1,4 @@
+{
+    "problem_name": "hires",
+    "problem": "Consider the HIRES problem\n$$\\frac{dy}{dt} = f(y), \\qquad y(0) = y_0, \\qquad y \\in \\mathbb{R}^8, \\qquad 0 \\leq t \\leq 321.8122,$$\nwhere $f$ is defined by\n$$f(y) = \\begin{pmatrix} -1.71y_1 + 0.43y_2 + 8.32y_3 + 0.0007 \\\\ 1.71y_1 - 8.75y_2 \\\\ -10.03y_3 + 0.43y_4 + 0.035y_5 \\\\ 8.32y_2 + 1.71y_3 - 1.12y_4 \\\\ -1.745y_5 + 0.43y_6 + 0.43y_7 \\\\ -280y_6y_8 + 0.69y_4 + 1.71y_5 - 0.43y_6 + 0.69y_7 \\\\ 280y_6y_8 - 1.81y_7 \\\\ -280y_6y_8 + 1.81y_7 \\end{pmatrix}$$\nand the initial vector is $y_0 = (1, 0, 0, 0, 0, 0, 0, 0.0057)^T$.\nSolve the equation numerically on the time interval and plot the solution."
+}

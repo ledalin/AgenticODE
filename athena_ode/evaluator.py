@@ -34,6 +34,7 @@ class BaseEvaluator:
     states: list[str]                      # reference state names, in reference order
     aliases: dict[str, list[str]] = {}     # other accepted names, e.g. {"x_dot": ["v"]}
     t0: float = 0.0
+    t_end: float                           # end of the interval the problem asks for (required)
     tol: float | dict[str, float] = 1e-4   # max allowed error relative to each state's magnitude;
                                            # a dict sets it per state, e.g. {"x": 1e-4, "v": 1e-3}
     ref_method: str = "DOP853"             # reference solver when there is no exact solution
@@ -152,6 +153,8 @@ class BaseEvaluator:
             return fail("t is not strictly increasing")
         if t[0] < self.t0 - 1e-12 * max(1.0, abs(self.t0)):
             return fail(f"t starts at {t[0]}, before the initial time {self.t0}")
+        if abs(t[-1] - self.t_end) > 1e-9 * max(1.0, abs(self.t_end)):
+            return fail(f"t ends at {t[-1]}, but the problem asks for the interval up to {self.t_end}")
         report["n_points"] = int(t.size)
         report["t_range"] = [float(t[0]), float(t[-1])]
 
@@ -208,6 +211,7 @@ class BaseEvaluator:
 
 class DampedOscillatorEvaluator(BaseEvaluator):
     """x'' + 2*gamma*x' + omega0^2*x = 0, x(0) = 1, x'(0) = 0 (underdamped)."""
+    t_end = 20.0
     states = ["x", "x_dot"]
     aliases = {"x_dot": ["v", "dx", "dxdt", "velocity", "xd"]}
     gamma, omega0 = 0.1, 2.0
@@ -229,6 +233,7 @@ class DampedOscillatorEvaluator(BaseEvaluator):
 
 class DahlquistEvaluator(BaseEvaluator):
     """x' = lambda*x, x(0) = 1, lambda = -2, on [0, 5]."""
+    t_end = 5.0
     states = ["x"]
     lam = -2.0
 
@@ -244,6 +249,7 @@ class DahlquistEvaluator(BaseEvaluator):
 
 class NewtonCoolingEvaluator(BaseEvaluator):
     """T' = -k*(T - T_env), T(0) = 90, k = 0.1, T_env = 20, on [0, 60]."""
+    t_end = 60.0
     states = ["T"]
     aliases = {"T": ["temperature", "temp", "theta", "u"]}
     k, T_env, T0 = 0.1, 20.0, 90.0
@@ -263,6 +269,7 @@ class RobertsonKineticsEvaluator(BaseEvaluator):
         y2' =  0.04*y1 - 1e4*y2*y3 - 3e7*y2^2
         y3' =  3e7*y2^2
     No exact solution; y2 stays below ~3.7e-5 while y1 and y3 are of order 1."""
+    t_end = 500.0
     states = ["y1", "y2", "y3"]
     aliases = {"y1": ["A", "c1", "x1"], "y2": ["B", "c2", "x2"], "y3": ["C", "c3", "x3"]}
     tol = {"y1": 1e-4, "y2": 1e-3, "y3": 1e-4}   # y2 is tiny, so allow it a larger relative error
@@ -293,11 +300,68 @@ class RobertsonKineticsEvaluator(BaseEvaluator):
         }
 
 
+class HiresEvaluator(BaseEvaluator):
+    """HIRES (Schaefer 1975): 8 chemical species, mildly stiff,
+    y(0) = (1, 0, 0, 0, 0, 0, 0, 0.0057), t in [0, 321.8122].
+    Rows 7 and 8 of f sum to zero, so y7 + y8 = 0.0057 for all t."""
+    t_end = 321.8122
+    states = [f"y{i}" for i in range(1, 9)]          # 'y_1', 'Y1' etc. match after normalization
+    tol = 1e-4
+    ref_method, ref_check_method = "Radau", "BDF"
+    k = 280.0                                         # rate constant of the only nonlinear term
+    y78 = 0.0057                                      # conserved value of y7 + y8
+
+    # Jacobian of the linear terms; the k*y6*y8 term is added in jac().
+    J_LINEAR = np.array([
+        [-1.71,  0.43,   8.32,  0.0,    0.0,    0.0,   0.0,   0.0],
+        [ 1.71, -8.75,   0.0,   0.0,    0.0,    0.0,   0.0,   0.0],
+        [ 0.0,   0.0,  -10.03,  0.43,   0.035,  0.0,   0.0,   0.0],
+        [ 0.0,   8.32,   1.71, -1.12,   0.0,    0.0,   0.0,   0.0],
+        [ 0.0,   0.0,    0.0,   0.0,   -1.745,  0.43,  0.43,  0.0],
+        [ 0.0,   0.0,    0.0,   0.69,   1.71,  -0.43,  0.69,  0.0],
+        [ 0.0,   0.0,    0.0,   0.0,    0.0,    0.0,  -1.81,  0.0],
+        [ 0.0,   0.0,    0.0,   0.0,    0.0,    0.0,   1.81,  0.0],
+    ])
+
+    def y0(self):
+        return np.array([1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, self.y78])
+
+    def rhs(self, t, y):
+        y1, y2, y3, y4, y5, y6, y7, y8 = y
+        r = self.k * y6 * y8
+        return np.array([-1.71 * y1 + 0.43 * y2 + 8.32 * y3 + 0.0007,
+                         1.71 * y1 - 8.75 * y2,
+                         -10.03 * y3 + 0.43 * y4 + 0.035 * y5,
+                         8.32 * y2 + 1.71 * y3 - 1.12 * y4,
+                         -1.745 * y5 + 0.43 * y6 + 0.43 * y7,
+                         -r + 0.69 * y4 + 1.71 * y5 - 0.43 * y6 + 0.69 * y7,
+                         r - 1.81 * y7,
+                         -r + 1.81 * y7])
+
+    def jac(self, t, y):
+        y6, y8 = y[5], y[7]
+        J = self.J_LINEAR.copy()
+        dr = np.array([self.k * y8, self.k * y6])     # d(k*y6*y8)/dy6, d(k*y6*y8)/dy8
+        J[5, [5, 7]] -= dr                            # row 6: -r
+        J[6, [5, 7]] += dr                            # row 7: +r
+        J[7, [5, 7]] -= dr                            # row 8: -r
+        return J
+
+    def extra_checks(self, t, y):
+        return {
+            # Linear invariants are kept to rounding level by every standard solver,
+            # so a violation means wrong equations, not just inaccuracy.
+            "y7_plus_y8_max_deviation": self.limit(np.max(np.abs(y[6] + y[7] - self.y78)), max=1e-8),
+            "min_concentration": self.limit(np.min(y), min=-1e-8),
+        }
+
+
 EVALUATORS: dict[str, type[BaseEvaluator]] = {
     "damped_oscillator": DampedOscillatorEvaluator,
     "dahlquist": DahlquistEvaluator,
     "newton_cooling": NewtonCoolingEvaluator,
     "robertson_kinetics": RobertsonKineticsEvaluator,
+    "hires": HiresEvaluator,
 }
 
 
