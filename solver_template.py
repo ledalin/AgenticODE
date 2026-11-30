@@ -1,9 +1,3 @@
-# The script must define:
-import numpy as np
-
-def rhs(t: float, y: np.ndarray) -> np.ndarray:
-    """Right-hand side f(t, y) of the first-order system y' = f(t, y)."""
-
 def solve(t_eval: np.ndarray) -> dict:
     """Solve the problem. Must return a dict with:
        "t":           the time points (must equal t_eval)
