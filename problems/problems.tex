@@ -101,4 +101,31 @@ y_0 = (1,0,0,0,0,0,0,0.0057)^T.
 \]
 Solve the equation numerically on the time interval and plot the solution.
 
+\section{ODE benchmark 0}
+\label{sec:ODE-BENCHMARK-0}
+
+A population of protozoa grows at a constant relative rate of 0.7944 per individual per day.     On day zero, the population consists of two protozoa.      Calculate the population size after six days?
+
+
+\section{ODE benchmark 17}
+\label{sec:ODE-BENCHMARK-17}
+
+A tank contains 100\,L of water with 5\,kg salt. Brine (0.3\,kg/L) enters at 2\,L/min while the mixture drains at the variable rate $Q_{\mathrm{out}} = 0.1\sqrt{V}$\,L/min ($V$ = current volume). Find the salt amount after 30 minutes.
+
+
+
+\section{Coupled Higher Order differential equation}
+\label{sec:coupled higher order ode}
+
+Two coupled third order equations
+
+\[
+\begin{aligned}
+\dddot{x}_2 &= -\ddot{x}_1^3 + \dot{x}_2 + x_1 + \sin(t) \\
+\dddot{x}_1 &= -2\dot{x}_2^2 + x_2
+\end{aligned}
+\]
+All initial conditions are zero: $x_1(0) = \dot{x}_1(0) = \ddot{x}_1(0) = x_2(0) = \dot{x}_2(0) = \ddot{x}_2(0) = 0$.
+Solve the equations numerically on the interval $t \in [0, 1]$.
+
 \end{document}

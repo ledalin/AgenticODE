@@ -29,18 +29,15 @@ class ModelConfig:
             raise ValueError(f"temperature must be in [0, 2], got {self.temperature}.")
 
 
-# Default model per agent. Different model families, so the agents do not share
-# the same blind spots.
-def _default_strategist() -> ModelConfig:      # strategist: formalisation and method choice
+def _default_strategist() -> ModelConfig:      
     return ModelConfig(model="gemini-3.5-flash", provider="google")
-    #return ModelConfig(model="qwen/qwen3.8-27b", provider="groq")
 
 
-def _default_coder() -> ModelConfig:        # writes and repairs the script
+def _default_coder() -> ModelConfig:       
     return ModelConfig(model="openai/gpt-oss-120b", provider="groq")
 
 
-def _default_critic() -> ModelConfig:       # multimodal (plots), not used yet
+def _default_critic() -> ModelConfig:   
     return ModelConfig(model="gemini-3.8-flash", provider="google")
 
 

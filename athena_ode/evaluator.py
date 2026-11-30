@@ -33,6 +33,8 @@ class BaseEvaluator:
 
     states: list[str]                      # reference state names, in reference order
     aliases: dict[str, list[str]] = {}     # other accepted names, e.g. {"x_dot": ["v"]}
+    optional_states: set[str] = set()      # compared only if the script returns them, e.g. an
+                                           # auxiliary state the problem does not ask about
     t0: float = 0.0
     t_end: float                           # end of the interval the problem asks for (required)
     tol: float | dict[str, float] = 1e-4   # max allowed error relative to each state's magnitude;
@@ -105,8 +107,10 @@ class BaseEvaluator:
 
     # --- checks --------------------------------------------------------------
 
-    def _match_states(self, names) -> tuple[list[int] | None, str]:
-        """Index of each reference state's row in the generated y, and how it was found."""
+    def _match_states(self, names) -> tuple[list[int | None] | None, str]:
+        """Row of each reference state in the generated y (None for a missing optional
+        state), and how the assignment was found."""
+        required = [s for s in self.states if s not in self.optional_states]
         if isinstance(names, list):
             lookup = {_normalize(n): i for i, n in enumerate(names)}
             rows = []
@@ -114,10 +118,14 @@ class BaseEvaluator:
                 candidates = [state, *self.aliases.get(state, [])]
                 row = next((lookup[_normalize(c)] for c in candidates if _normalize(c) in lookup), None)
                 rows.append(row)
-            if None not in rows:
+            if all(row is not None for state, row in zip(self.states, rows) if state in required):
                 return rows, "by name"
             if len(names) == len(self.states):
                 return list(range(len(self.states))), "by position (names did not match)"
+            if len(names) == len(required):
+                positions = iter(range(len(required)))
+                return ([next(positions) if s in required else None for s in self.states],
+                        "by position, optional states missing (names did not match)")
         return None, f"cannot match {names!r} to reference states {self.states}"
 
     def evaluate(self, run: dict) -> dict:
@@ -176,7 +184,12 @@ class BaseEvaluator:
                 f"differ by {ref_info['check_max_rel_diff']:.1e}")
 
         per_state = {}
+        missing = [state for state, row in zip(self.states, rows) if row is None]
+        if missing:
+            report["optional_states_not_returned"] = missing
         for i, (state, row) in enumerate(zip(self.states, rows)):
+            if row is None:                     # optional state the script did not return
+                continue
             scale = float(np.max(np.abs(y_ref[i]))) or 1.0
             err = np.abs(y[row] - y_ref[i]) / scale
             worst = int(np.argmax(err))
@@ -195,8 +208,13 @@ class BaseEvaluator:
         report["errors"] = per_state
         report["max_rel_err"] = max(s["max_rel_err"] for s in per_state.values())
 
-        # Problem-specific checks, on y in reference state order.
-        extra = self.extra_checks(t, y[rows])
+        # Problem-specific checks, on y in reference state order (need every state).
+        extra = {}
+        if missing:
+            if type(self).extra_checks is not BaseEvaluator.extra_checks:
+                report["warnings"].append(f"extra checks skipped: states {missing} not returned")
+        else:
+            extra = self.extra_checks(t, y[rows])
         report["extra_checks"] = extra
         for name, check in extra.items():
             if not check["passed"]:
@@ -356,12 +374,83 @@ class HiresEvaluator(BaseEvaluator):
         }
 
 
+class OdeBench0Evaluator(BaseEvaluator):
+    """ODE benchmark 0: protozoa population with constant relative growth rate,
+    P' = r*P, r = 0.7944 per day, P(0) = 2, t in [0, 6] days.
+    The problem asks for P(6) = 2*exp(4.7664) ~ 234.99, the last point of the trajectory."""
+    t_end = 6.0
+    states = ["P"]
+    aliases = {"P": ["N", "population", "protozoa", "x", "y", "y1", "u"]}
+    r, P0 = 0.7944, 2.0
+
+    def y0(self):
+        return np.array([self.P0])
+
+    def rhs(self, t, y):
+        return self.r * y
+
+    def exact(self, t):
+        return (self.P0 * np.exp(self.r * t))[None, :]
+
+
+class OdeBench17Evaluator(BaseEvaluator):
+    """ODE benchmark 17: brine tank with variable volume, t in [0, 30] min.
+        V' = q_in - c*sqrt(V),             V(0) = 100 L     (q_in = 2 L/min, c = 0.1)
+        S' = q_in*s_in - c*sqrt(V) * S/V,  S(0) = 5 kg      (s_in = 0.3 kg/L)
+    The problem asks for S(30). An agent may treat V as an auxiliary quantity and
+    return only S, so V is optional. No closed form; non-stiff."""
+    t_end = 30.0
+    states = ["V", "S"]
+    optional_states = {"V"}
+    aliases = {"V": ["volume", "vol"],
+               "S": ["salt", "salt_amount", "m_salt", "amount", "A", "Q", "m", "x", "y"]}
+    q_in, s_in, c = 2.0, 0.3, 0.1
+    V0, S0 = 100.0, 5.0
+
+    def y0(self):
+        return np.array([self.V0, self.S0])
+
+    def rhs(self, t, y):
+        V, S = y
+        q_out = self.c * np.sqrt(V)
+        return np.array([self.q_in - q_out, self.q_in * self.s_in - q_out * S / V])
+
+
+class CoupledHigherOrderEvaluator(BaseEvaluator):
+    """Two coupled third-order equations, all initial conditions zero, t in [0, 1]:
+        x2''' = -(x1'')^3 + x2' + x1 + sin(t)
+        x1''' = -2 (x2')^2 + x2
+    The first-order system has six states (each variable with its first and second
+    derivative). Only x1 and x2 are required; the derivatives are compared if the
+    script returns them. No closed form."""
+    t_end = 1.0
+    states = ["x1", "x1_dot", "x1_ddot", "x2", "x2_dot", "x2_ddot"]
+    optional_states = {"x1_dot", "x1_ddot", "x2_dot", "x2_ddot"}
+    aliases = {
+        "x1_dot": ["v1", "dx1", "dx1dt", "x1d", "x1p", "x1_prime"],
+        "x1_ddot": ["x1_dotdot", "a1", "ddx1", "d2x1", "d2x1dt2", "x1dd", "x1pp", "x1_double_prime"],
+        "x2_dot": ["v2", "dx2", "dx2dt", "x2d", "x2p", "x2_prime"],
+        "x2_ddot": ["x2_dotdot", "a2", "ddx2", "d2x2", "d2x2dt2", "x2dd", "x2pp", "x2_double_prime"],
+    }
+
+    def y0(self):
+        return np.zeros(6)
+
+    def rhs(self, t, y):
+        x1, v1, a1, x2, v2, a2 = y
+        return np.array([v1, a1, -2 * v2 ** 2 + x2,                    # x1'''
+                         v2, a2, -a1 ** 3 + v2 + x1 + np.sin(t)])      # x2'''
+
+
 EVALUATORS: dict[str, type[BaseEvaluator]] = {
     "damped_oscillator": DampedOscillatorEvaluator,
     "dahlquist": DahlquistEvaluator,
     "newton_cooling": NewtonCoolingEvaluator,
     "robertson_kinetics": RobertsonKineticsEvaluator,
     "hires": HiresEvaluator,
+    "ODE BENCHMARK 0": OdeBench0Evaluator,
+    "ODE BENCHMARK 17": OdeBench17Evaluator,
+    "coupled_higher_order": CoupledHigherOrderEvaluator,
 }
 
 
