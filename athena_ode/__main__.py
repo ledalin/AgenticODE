@@ -7,10 +7,10 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-from .agents import fix_code, write_code
-from .config import config, PROJECT_ROOT
+from .agents import create_plan, fix_code, write_code
+from .config import config
 from .executor import failure_reason, run_script
-from .prompts import generate_problem_prompt
+from .prompts import generate_coder_prompt
 from .evaluator import evaluate_run
 
 
@@ -34,11 +34,18 @@ def main():
     with open(sys.argv[1]) as f:
         task = json.load(f)
 
-    problem_prompt = generate_problem_prompt(task["problem"], str(PROJECT_ROOT / "solver_template.py"))
     run_dir = create_run_dir(task["problem_name"])
 
+    # Strategist: problem description -> natural-language implementation plan.
+    print("Creating Strategist now...")
+    plan = create_plan(task["problem"], config)
+    (run_dir / "plan.md").write_text(plan)
+    print(f"Plan saved to {run_dir / 'plan.md'}")
+    coder_prompt = generate_coder_prompt(plan)
+
     # Self-debug loop: write a script, run it, and let the coder fix it while it crashes.
-    code = write_code(problem_prompt, config)
+    print("Writing Code now")
+    code = write_code(coder_prompt, config)
     attempts = []
     for n in range(1, config.max_debug_attempts + 2):      # first attempt + the fixes
         attempt_dir = run_dir / f"attempt_{n}"
@@ -55,7 +62,8 @@ def main():
 
         if failure is None or n > config.max_debug_attempts:
             break
-        fixed = fix_code(problem_prompt, code, result, config)
+        print("Trying to fix code...")
+        fixed = fix_code(coder_prompt, code, result, config)
         if fixed == code:
             print("The coder returned the same script again, giving up")
             break
@@ -68,7 +76,8 @@ def main():
         verdict = "PASSED" if report["passed"] else "FAILED"
         print(f"Evaluation {verdict}: {'; '.join(report['problems']) or 'max relative error %.2e' % report['max_rel_err']}")
 
-    summary = {"problem_name": task["problem_name"], "success": attempts[-1]["success"],
+    summary = {"problem_name": task["problem_name"], "plan": "plan.md",
+               "success": attempts[-1]["success"],
                "n_attempts": len(attempts), "attempts": attempts,
                "evaluation_passed": report["passed"] if report else None}
     (run_dir / "summary.json").write_text(json.dumps(summary, indent=2))

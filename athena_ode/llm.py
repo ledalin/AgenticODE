@@ -1,6 +1,6 @@
-"""Provider-agnostic LLM calls that return parsed JSON or a code block.
+"""Provider-agnostic LLM calls that return plain text, parsed JSON or a code block.
 
-All agents go through `call_json` / `call_code`. Calls are stateless: every
+All agents go through `call_text` / `call_json` / `call_code`. Calls are stateless: every
 piece of context an agent needs is passed explicitly in the prompt.
 Every call is logged on the "athena_ode.llm" logger (prompts and responses at
 DEBUG level), so a run transcript is just a file handler on that logger.
@@ -142,6 +142,18 @@ def _call_with_retries(cfg, system, user, parse, retries, role):
                 f"Your previous response could not be used: {e}\n"
                 "Answer again, following the required output format exactly.")]
     raise LLMError(f"[{role}] no usable response after {retries + 1} attempts.")
+
+
+def call_text(cfg: ModelConfig, system: str, user: str, *, retries: int = 2,
+              role: str = "llm") -> str:
+    """Ask the model for a free-text answer (e.g. a plan) and return it stripped.
+    An empty answer counts as unusable and is re-prompted like a parse failure."""
+    def parse(text: str) -> str:
+        if not text.strip():
+            raise ValueError("The response was empty.")
+        return text.strip() + "\n"
+
+    return _call_with_retries(cfg, system, user, parse, retries, role)
 
 
 def call_json(cfg: ModelConfig, system: str, user: str, *,

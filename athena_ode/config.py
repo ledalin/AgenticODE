@@ -32,7 +32,8 @@ class ModelConfig:
 # Default model per agent. Different model families, so the agents do not share
 # the same blind spots.
 def _default_strategist() -> ModelConfig:      # strategist: formalisation and method choice
-    return ModelConfig(model="gemini-3.8-flash", provider="google")
+    return ModelConfig(model="gemini-3.5-flash", provider="google")
+    #return ModelConfig(model="qwen/qwen3.8-27b", provider="groq")
 
 
 def _default_coder() -> ModelConfig:        # writes and repairs the script
@@ -40,14 +41,15 @@ def _default_coder() -> ModelConfig:        # writes and repairs the script
 
 
 def _default_critic() -> ModelConfig:       # multimodal (plots), not used yet
-    return ModelConfig(model="gemini-3.5-flash", provider="google")
+    return ModelConfig(model="gemini-3.8-flash", provider="google")
 
 
 @dataclass(frozen=True)
 class AppConfig:
 
     # --- Agents ---
-    strategist: ModelConfig = field(default_factory=_default_strategist)    # the strategist agent
+    strategist: ModelConfig = ModelConfig(model="qwen/qwen3.8-27b", provider="groq")
+    #strategist: ModelConfig = field(default_factory=_default_strategist)
     coder: ModelConfig = field(default_factory=_default_coder)
     critic: ModelConfig = field(default_factory=_default_critic)
 
