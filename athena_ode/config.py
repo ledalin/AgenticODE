@@ -29,18 +29,27 @@ class ModelConfig:
             raise ValueError(f"temperature must be in [0, 2], got {self.temperature}.")
 
 
-def _default_model() -> ModelConfig:
+# Default model per agent. Different model families, so the agents do not share
+# the same blind spots.
+def _default_strategist() -> ModelConfig:      # strategist: formalisation and method choice
+    return ModelConfig(model="gemini-3.8-flash", provider="google")
+
+
+def _default_coder() -> ModelConfig:        # writes and repairs the script
     return ModelConfig(model="openai/gpt-oss-120b", provider="groq")
-    #return ModelConfig(model="gemini-3.8-flash", provider="google")
+
+
+def _default_critic() -> ModelConfig:       # multimodal (plots), not used yet
+    return ModelConfig(model="gemini-3.5-flash", provider="google")
 
 
 @dataclass(frozen=True)
 class AppConfig:
 
     # --- Agents ---
-    planner: ModelConfig = field(default_factory=_default_model)
-    coder: ModelConfig = field(default_factory=_default_model)
-    critic: ModelConfig = field(default_factory=_default_model)
+    strategist: ModelConfig = field(default_factory=_default_strategist)    # the strategist agent
+    coder: ModelConfig = field(default_factory=_default_coder)
+    critic: ModelConfig = field(default_factory=_default_critic)
 
     # --- Loop ---
     max_iters: int = 5           # maximum code -> run -> verify -> critique iterations
@@ -73,7 +82,7 @@ class AppConfig:
 
     @property
     def roles(self) -> dict[str, ModelConfig]:
-        return {"planner": self.planner, "coder": self.coder, "critic": self.critic}
+        return {"strategist": self.strategist, "coder": self.coder, "critic": self.critic}
 
     def check_api_keys(self) -> None:
         """Fail early if a provider used by any role has no API key set."""
@@ -87,7 +96,7 @@ class AppConfig:
                 f"Missing API key(s): {', '.join(missing)}. Set them in {PROJECT_ROOT / '.env'}.")
 
 
-_ROLE_NAMES = ("planner", "coder", "critic")
+_ROLE_NAMES = ("strategist", "coder", "critic")
 _FIELD_NAMES = {f.name for f in fields(AppConfig)}
 
 
