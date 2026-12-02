@@ -5,6 +5,7 @@ piece of context an agent needs is passed explicitly in the prompt.
 Every call is logged on the "athena_ode.llm" logger (prompts and responses at
 DEBUG level), so a run transcript is just a file handler on that logger.
 """
+import base64
 import json
 import logging
 import re
@@ -110,7 +111,7 @@ def _invoke(cfg: ModelConfig, messages: list[BaseMessage], role: str, attempt: i
     print("creating chat model...")
     model = make_chat_model(cfg)
     print("chat model created!")
-    logger.debug("[%s] attempt %d prompt:\n%s", role, attempt, messages[-1].content)
+    logger.debug("[%s] attempt %d prompt:\n%s", role, attempt, _text_of(messages[-1]))
     start = time.perf_counter()
     try:
         response = model.invoke(messages)
@@ -128,10 +129,29 @@ def _invoke(cfg: ModelConfig, messages: list[BaseMessage], role: str, attempt: i
     return text
 
 
-def _call_with_retries(cfg, system, user, parse, retries, role):
+def _text_of(message: BaseMessage) -> str:
+    """The text of a message, with images replaced by a placeholder (for logging)."""
+    if isinstance(message.content, str):
+        return message.content
+    parts = [b["text"] if b.get("type") == "text" else "[image]" for b in message.content]
+    return "\n".join(parts)
+
+
+def _user_message(user: str, images: list[bytes]) -> HumanMessage:
+    """The user prompt, followed by PNG images if there are any (multimodal models only)."""
+    if not images:
+        return HumanMessage(user)
+    blocks = [{"type": "text", "text": user}]
+    for png in images:
+        url = "data:image/png;base64," + base64.b64encode(png).decode()
+        blocks.append({"type": "image_url", "image_url": {"url": url}})
+    return HumanMessage(content=blocks)
+
+
+def _call_with_retries(cfg, system, user, parse, retries, role, images=()):
     """Invoke the model, parse its answer, and on a parse failure send the
     error back as a follow-up message and try again."""
-    messages: list[BaseMessage] = [SystemMessage(system), HumanMessage(user)]
+    messages: list[BaseMessage] = [SystemMessage(system), _user_message(user, list(images))]
     for attempt in range(1, retries + 2):
         text = _invoke(cfg, messages, role, attempt)
         try:
@@ -142,6 +162,14 @@ def _call_with_retries(cfg, system, user, parse, retries, role):
                 f"Your previous response could not be used: {e}\n"
                 "Answer again, following the required output format exactly.")]
     raise LLMError(f"[{role}] no usable response after {retries + 1} attempts.")
+
+
+def call_parsed(cfg: ModelConfig, system: str, user: str, parse, *, images=(),
+                retries: int = 2, role: str = "llm"):
+    """Ask the model and return parse(answer). `parse` raises ValueError for an
+    unusable answer, which is sent back to the model for another try. `images`
+    are PNG bytes appended to the prompt (needs a multimodal model)."""
+    return _call_with_retries(cfg, system, user, parse, retries, role, images)
 
 
 def call_text(cfg: ModelConfig, system: str, user: str, *, retries: int = 2,

@@ -1,8 +1,14 @@
+import re
+
 from .config import AppConfig
 from .executor import ExecResult, failure_reason
-from .llm import call_code, call_text
-from .prompts import (CODING_AGENT_SYSTEM_PROMPT_V4, STRATEGIST_AGENT_SYSTEM_PROMPT_V2,
+from .llm import call_code, call_parsed, call_text
+from .prompts import (CODING_AGENT_SYSTEM_PROMPT_V4, CRITIC_AGENT_SYSTEM_PROMPT_V2,
+                      STRATEGIST_AGENT_SYSTEM_PROMPT_V2, generate_critic_prompt,
                       generate_debug_prompt, generate_strategist_prompt)
+
+# The critic ends its report with "REWARD: <number>" (Markdown emphasis tolerated).
+_REWARD_RE = re.compile(r"^[\s*_#>]*REWARD[\s*_]*:[\s*_]*([0-9]*\.?[0-9]+)", re.IGNORECASE | re.MULTILINE)
 
 
 def create_plan(problem: str, cfg: AppConfig) -> str:
@@ -26,6 +32,20 @@ def fix_code(task: str, code: str, result: ExecResult, cfg: AppConfig) -> str:
     return call_code(cfg.coder, CODING_AGENT_SYSTEM_PROMPT_V4, prompt,
                      retries=cfg.llm_retries, role="coder-debug")
 
-def critique(problem: str):     #should take problem, solver script, output
-    #todo
-    pass                        #should return feedback
+def _parse_critic_answer(text: str) -> tuple[str, float]:
+    matches = _REWARD_RE.findall(text)
+    if not matches:
+        raise ValueError('The report must end with a line "REWARD: <number between 0 and 1>".')
+    reward = float(matches[-1])
+    if not 0.0 <= reward <= 1.0:
+        raise ValueError(f"The reward must be between 0 and 1, got {reward}.")
+    return text.strip() + "\n", reward
+
+
+def critique(problem: str, plan: str, evaluation: dict | None,
+             plots: list[tuple[str, bytes]], cfg: AppConfig) -> tuple[str, float]:
+    """Ask the critic LLM to assess an attempt. `plots` are (file name, PNG bytes).
+    Returns the Markdown diagnostic report and the reward in [0, 1]."""
+    prompt = generate_critic_prompt(problem, plan, evaluation, [name for name, _ in plots])
+    return call_parsed(cfg.critic, CRITIC_AGENT_SYSTEM_PROMPT_V2, prompt, _parse_critic_answer,
+                       images=[png for _, png in plots], retries=cfg.llm_retries, role="critic")

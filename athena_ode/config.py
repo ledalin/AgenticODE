@@ -38,7 +38,7 @@ def _default_coder() -> ModelConfig:
 
 
 def _default_critic() -> ModelConfig:   
-    return ModelConfig(model="gemini-3.8-flash", provider="google")
+    return ModelConfig(model="gemini-3.6-flash", provider="google")
 
 
 @dataclass(frozen=True)

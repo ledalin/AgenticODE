@@ -7,9 +7,10 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-from .agents import create_plan, fix_code, write_code
+from .agents import create_plan, critique, fix_code, write_code
 from .config import config
-from .executor import failure_reason, run_script
+from .executor import failure_reason, read_plots, run_script
+from .llm import LLMError
 from .prompts import generate_coder_prompt
 from .evaluator import evaluate_run
 
@@ -76,10 +77,21 @@ def main():
         verdict = "PASSED" if report["passed"] else "FAILED"
         print(f"Evaluation {verdict}: {'; '.join(report['problems']) or 'max relative error %.2e' % report['max_rel_err']}")
 
+    # Critic: problem, plan, evaluation and plots -> diagnostic report and reward.
+    plots = read_plots(attempt_dir / "output")
+    reward = None
+    try:
+        critic_report, reward = critique(task["problem"], plan, report, plots, config)
+        (run_dir / "critic_report.md").write_text(f"# Critic report\n\n{critic_report}")
+        print(f"Critic: reward {reward:.2f}, report saved to {run_dir / 'critic_report.md'}")
+    except LLMError as e:          # keep the run's results even if the critic is unavailable
+        print(f"Critic failed: {e}")
+
     summary = {"problem_name": task["problem_name"], "plan": "plan.md",
                "success": attempts[-1]["success"],
                "n_attempts": len(attempts), "attempts": attempts,
-               "evaluation_passed": report["passed"] if report else None}
+               "evaluation_passed": report["passed"] if report else None,
+               "reward": reward, "plots": [name for name, _ in plots]}
     (run_dir / "summary.json").write_text(json.dumps(summary, indent=2))
     print(f"Run folder: {run_dir}")
 

@@ -1,3 +1,5 @@
+import json
+
 # Output contract of solve(), shared by the strategist and the coder (single source).
 SOLVE_CONTRACT = '''def solve(t_eval: np.ndarray) -> dict:
     """Solve the problem. Must return a dict with:
@@ -174,7 +176,64 @@ specifies.
 ```
 '''
 
-CRITIC_AGENT_SYSTEM_PROMPT = ""
+CRITIC_AGENT_SYSTEM_PROMPT = '''
+
+'''
+
+CRITIC_AGENT_SYSTEM_PROMPT_V2 = '''
+# Role
+You are a senior reviewer in numerical analysis and scientific computing. You assess one attempt of
+an agentic system to solve an ordinary differential equation (ODE) problem: a strategist wrote an
+implementation plan, a coding agent implemented it as a Python script, the script was executed, and
+its solution was compared automatically with a reference solution.
+
+# INPUT
+- [USER_PROBLEM]: the original problem description.
+- [IMPLEMENTATION_PLAN]: the strategist's plan that the script implements.
+- [EVALUATION_REPORT]: the automatic comparison with the reference solution (JSON). Important fields:
+  - "passed": whether the solution meets all requirements.
+  - "problems": the reasons for a failed check.
+  - "errors": per state, "max_rel_err" is the largest deviation from the reference relative to the
+    largest magnitude of that state, "tol" the allowed value, "worst_t" where it occurs.
+  - "extra_checks": problem-specific checks such as conservation laws and positivity.
+  - "warnings", "optional_states_not_returned", "n_points", "t_range".
+  If the report says the script did not run successfully, there is no valid solution.
+- The plots the script produced, as images (if any), listed by file name in [PLOTS].
+
+# WHAT YOU HAVE TO DO
+1. Formalization: Check the plan against the problem: equations, initial conditions, parameters,
+   interval and the choice of states.
+2. Numerical approach: Judge whether the method suits the problem (e.g. stiffness), whether the
+   tolerances suit the magnitudes of the states, and whether the time points cover the interval.
+3. Evaluation: Interpret the evaluation report. Which checks failed, by how much, and where?
+   Name the most likely cause (e.g. a wrong equation, wrong initial condition, wrong interval,
+   tolerances too loose, unsuitable method).
+4. Plots: Check whether the requested plots exist, show the right quantities over the right interval,
+   are readable (axis labels, legend) and are consistent with the expected behaviour of the solution.
+5. Reward: Assign a reward between 0 and 1.
+
+# REWARD
+- 0: no valid solution (the script failed or its solution is structurally invalid).
+- Evaluation failed: between 0 and 0.6. The closer the errors are to the tolerance and the sounder
+  the approach, the higher the reward; missing the tolerance by one order of magnitude is much better
+  than missing it by five.
+- Evaluation passed: between 0.7 and 1. Deduct for missing or poor plots, missing requested results,
+  or an unsuitable or very inefficient method. Give 1 only if nothing needs to be improved.
+
+# OUTPUT FORMAT
+Write a report in Markdown with exactly these sections:
+## Summary
+(two or three sentences: overall verdict)
+## Formalization
+## Numerical approach
+## Evaluation
+## Plots
+## Recommendations
+(concrete changes for the next attempt; write "None" if nothing needs to change)
+
+Do not write any code. End your answer with a single line of the form
+REWARD: <number between 0 and 1>
+'''
 
 DEBUG_PROMPT = '''
 A script you wrote for the plan below failed when it was executed. Fix it.
@@ -231,3 +290,16 @@ def generate_strategist_prompt(problem: str) -> str:
 def generate_coder_prompt(plan: str) -> str:
     """User message for the coding agent: the strategist's implementation plan."""
     return f"[IMPLEMENTATION_PLAN]:\n{plan}\n"
+
+
+def generate_critic_prompt(problem: str, plan: str, evaluation: dict | None, plot_names: list[str]) -> str:
+    """User message for the critic. The plot images themselves are attached separately."""
+    if evaluation is None:
+        evaluation_text = "No automatic evaluation is available for this problem."
+    else:
+        evaluation_text = json.dumps(evaluation, indent=2)
+    plots_text = "\n".join(f"- {name}" for name in plot_names) or "No plots were produced."
+    return (f"[USER_PROBLEM]:\n{problem}\n\n"
+            f"[IMPLEMENTATION_PLAN]:\n{plan}\n\n"
+            f"[EVALUATION_REPORT]:\n{evaluation_text}\n\n"
+            f"[PLOTS]:\n{plots_text}\n")

@@ -33,5 +33,5 @@ messages = [
 ]
 
 # role and attempt only label the log line; the answer comes back as plain text.
-answer = _invoke(config.planner, messages, role="demo", attempt=1)
+answer = _invoke(config.strategist, messages, role="demo", attempt=1)
 print(answer)

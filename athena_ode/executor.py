@@ -137,17 +137,42 @@ def _read_log(f) -> str:
     return text
 
 
-def _read_untrusted_file(path: Path) -> str | None:
+def read_untrusted_bytes(path: Path, max_bytes: int | None = None) -> bytes | None:
     """Read a file the sandboxed script could have tampered with: refuse symlinks
-    (which could point at e.g. ~/.ssh) and anything that is not a regular file."""
+    (which could point at e.g. ~/.ssh), anything that is not a regular file, and
+    files larger than max_bytes."""
     try:
         fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     except OSError:
         return None
     with os.fdopen(fd, "rb") as f:
-        if not stat.S_ISREG(os.fstat(f.fileno()).st_mode):
+        info = os.fstat(f.fileno())
+        if not stat.S_ISREG(info.st_mode):
             return None
-        return f.read().decode(errors="replace")
+        if max_bytes is not None and info.st_size > max_bytes:
+            return None
+        return f.read()
+
+
+def _read_untrusted_file(path: Path) -> str | None:
+    data = read_untrusted_bytes(path)
+    return None if data is None else data.decode(errors="replace")
+
+
+PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+
+
+def read_plots(output_dir: Path, max_plots: int = 4, max_mb: int = 5) -> list[tuple[str, bytes]]:
+    """The PNG plots a run wrote into its output folder, as (file name, bytes),
+    sorted by name. Skips anything that is not a real, reasonably small PNG file."""
+    plots = []
+    for path in sorted(Path(output_dir).glob("*.png")):
+        data = read_untrusted_bytes(path, max_bytes=max_mb * MB)
+        if data and data.startswith(PNG_SIGNATURE):
+            plots.append((path.name, data))
+        if len(plots) == max_plots:
+            break
+    return plots
 
 
 def _read_solve_result(output_dir: Path) -> dict:
