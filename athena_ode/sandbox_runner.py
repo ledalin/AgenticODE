@@ -29,6 +29,11 @@ def to_jsonable(obj):
         return obj
     if hasattr(obj, "tolist"):      # numpy array or numpy scalar
         return to_jsonable(obj.tolist())
+    if hasattr(obj, "__float__"):   # e.g. a SymPy number; expressions with symbols raise
+        try:
+            return float(obj)
+        except (TypeError, ValueError):
+            pass
     return repr(obj)
 
 

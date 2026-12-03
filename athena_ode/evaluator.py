@@ -28,6 +28,17 @@ def _normalize(name) -> str:
     return re.sub(r"[^a-z0-9]", "", str(name).lower().replace("'", "dot"))
 
 
+def _shorten(value, limit: int = 1000):
+    """Strings (also inside dicts and lists) cut to `limit` characters."""
+    if isinstance(value, str):
+        return value if len(value) <= limit else value[:limit] + " [...]"
+    if isinstance(value, dict):
+        return {str(k)[:100]: _shorten(v, limit) for k, v in list(value.items())[:50]}
+    if isinstance(value, list):
+        return [_shorten(v, limit) for v in value[:50]]
+    return value
+
+
 class BaseEvaluator:
     """Subclasses define the reference problem; everything else is generic."""
 
@@ -142,6 +153,10 @@ class BaseEvaluator:
         result = run.get("solve_result")
         if not isinstance(result, dict):
             return fail("solve() was not called or did not return a dict")
+        # How the script says it solved the problem (not checked, recorded for the critic
+        # and for comparing approaches). Strings are shortened: they come from generated code.
+        for key in ("approach", "method", "expression", "self_check"):
+            report[key] = _shorten(result.get(key))
 
         # Structure of t and y.
         try:

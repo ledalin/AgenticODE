@@ -12,8 +12,10 @@ load_dotenv(PROJECT_ROOT / ".env")
 PROVIDER_ENV_KEYS = {
     "google": "GOOGLE_API_KEY",
     "groq": "GROQ_API_KEY",
+    "nvidia": "NVIDIA_API_KEY",
+    "ollama": "OLLAMA_API_KEY"
 }
-
+ 
 
 @dataclass(frozen=True)
 class ModelConfig:
@@ -48,7 +50,8 @@ class AppConfig:
     strategist: ModelConfig = ModelConfig(model="qwen/qwen3.8-27b", provider="groq")
     #strategist: ModelConfig = field(default_factory=_default_strategist)
     coder: ModelConfig = field(default_factory=_default_coder)
-    critic: ModelConfig = field(default_factory=_default_critic)
+    #critic: ModelConfig = field(default_factory=_default_critic)
+    critic: ModelConfig = ModelConfig(model="nvidia/nemotron-3.5-super-vl-120b-a12b", provider="nvidia")
 
     # --- Loop ---
     max_iters: int = 5           # maximum code -> run -> verify -> critique iterations

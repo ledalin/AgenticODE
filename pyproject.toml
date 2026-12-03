@@ -10,9 +10,12 @@ dependencies = [
     "langchain",
     "langchain-google-genai",
     "langchain-groq",
+    "langchain-nvidia-ai-endpoints",
     "openai",
     "python-dotenv",
     "numpy",
+    "scipy",
+    "sympy",
     "pandas",
     "matplotlib",
 

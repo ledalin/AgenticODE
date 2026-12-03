@@ -40,6 +40,13 @@ def make_chat_model(cfg: ModelConfig) -> BaseChatModel:
         from langchain_google_genai import ChatGoogleGenerativeAI
         return ChatGoogleGenerativeAI(model=cfg.model, temperature=cfg.temperature,
                                       max_retries=API_RETRIES, timeout=REQUEST_TIMEOUT)
+    if cfg.provider == "nvidia":
+        from langchain_nvidia_ai_endpoints import ChatNVIDIA
+        # ChatNVIDIA has no client-side retry option; an unknown max_retries would
+        # be forwarded to the API, which rejects it with HTTP 400.
+        return ChatNVIDIA(model=cfg.model, temperature=cfg.temperature,
+                          timeout=REQUEST_TIMEOUT)
+    
     # ModelConfig already validates the provider; this guards against a provider
     # being added to PROVIDER_ENV_KEYS without a branch here.
     raise ValueError(f"No chat model implemented for provider {cfg.provider!r}.")

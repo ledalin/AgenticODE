@@ -1,4 +1,4 @@
 {
     "problem_name": "ODE BENCHMARK 17",
-    "problem": "A tank contains 100 L of water with 5 kg salt. Brine (0.3 kg/L) enters at 2 L/min while the mixture drains at the variable rate $Q_{\\mathrm{out}} = 0.1\\sqrt{V}$ L/min ($V$ = current volume). Find the salt amount after 30 minutes."
+    "problem": "A tank contains 100 L of water with 5 kg salt. Brine (0.3 kg/L) enters at 2 L/min while the mixture drains at the variable rate $Q_{\\mathrm{out}} = 0.1\\sqrt{V}$ L/min ($V$ = current volume). Solve the equations and find the salt amount after 30 minutes."
 }

@@ -3,8 +3,8 @@ import re
 from .config import AppConfig
 from .executor import ExecResult, failure_reason
 from .llm import call_code, call_parsed, call_text
-from .prompts import (CODING_AGENT_SYSTEM_PROMPT_V4, CRITIC_AGENT_SYSTEM_PROMPT_V2,
-                      STRATEGIST_AGENT_SYSTEM_PROMPT_V2, generate_critic_prompt,
+from .prompts import (CODING_AGENT_SYSTEM_PROMPT_V5, CRITIC_AGENT_SYSTEM_PROMPT_V3,
+                      STRATEGIST_AGENT_SYSTEM_PROMPT_V3, generate_critic_prompt,
                       generate_debug_prompt, generate_strategist_prompt)
 
 # The critic ends its report with "REWARD: <number>" (Markdown emphasis tolerated).
@@ -13,14 +13,14 @@ _REWARD_RE = re.compile(r"^[\s*_#>]*REWARD[\s*_]*:[\s*_]*([0-9]*\.?[0-9]+)", re.
 
 def create_plan(problem: str, cfg: AppConfig) -> str:
     """Ask the strategist LLM for a natural-language implementation plan for `problem`."""
-    return call_text(cfg.strategist, STRATEGIST_AGENT_SYSTEM_PROMPT_V2, generate_strategist_prompt(problem),
+    return call_text(cfg.strategist, STRATEGIST_AGENT_SYSTEM_PROMPT_V3, generate_strategist_prompt(problem),
                      retries=cfg.llm_retries, role="strategist")
 
 
 def write_code(task: str, cfg: AppConfig) -> str:
     """Ask the coder LLM for a Python script that implements `task` (the prompt with the plan)."""
     
-    return call_code(cfg.coder, CODING_AGENT_SYSTEM_PROMPT_V4, task,
+    return call_code(cfg.coder, CODING_AGENT_SYSTEM_PROMPT_V5, task,
                      retries=cfg.llm_retries, role="coder")
 
 
@@ -29,7 +29,7 @@ def fix_code(task: str, code: str, result: ExecResult, cfg: AppConfig) -> str:
     `task` is the same prompt write_code() got, so the fix keeps to the plan."""
     prompt = generate_debug_prompt(task, code, failure_reason(result, cfg), result.stderr,
                                    timeout=cfg.exec_timeout, memory_mb=cfg.exec_memory_mb)
-    return call_code(cfg.coder, CODING_AGENT_SYSTEM_PROMPT_V4, prompt,
+    return call_code(cfg.coder, CODING_AGENT_SYSTEM_PROMPT_V5, prompt,
                      retries=cfg.llm_retries, role="coder-debug")
 
 def _parse_critic_answer(text: str) -> tuple[str, float]:
@@ -47,5 +47,5 @@ def critique(problem: str, plan: str, evaluation: dict | None,
     """Ask the critic LLM to assess an attempt. `plots` are (file name, PNG bytes).
     Returns the Markdown diagnostic report and the reward in [0, 1]."""
     prompt = generate_critic_prompt(problem, plan, evaluation, [name for name, _ in plots])
-    return call_parsed(cfg.critic, CRITIC_AGENT_SYSTEM_PROMPT_V2, prompt, _parse_critic_answer,
+    return call_parsed(cfg.critic, CRITIC_AGENT_SYSTEM_PROMPT_V3, prompt, _parse_critic_answer,
                        images=[png for _, png in plots], retries=cfg.llm_retries, role="critic")

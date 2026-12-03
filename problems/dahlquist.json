@@ -1,4 +1,4 @@
 {
     "problem_name": "dahlquist",
-    "problem": "Consider the Dahlquist test equation\n$$\\dot{x}(t) = \\lambda\\, x(t)$$\nwith $\\lambda = -2$ and the initial condition $x(0) = 1$.\nSolve the equation numerically on the interval $t \\in [0, 5]$."
+    "problem": "Consider the Dahlquist test equation\n$$\\dot{x}(t) = \\lambda\\, x(t)$$\nwith $\\lambda = -2$ and the initial condition $x(0) = 1$.\nSolve the equation on the interval $t \\in [0, 5]$."
 }
