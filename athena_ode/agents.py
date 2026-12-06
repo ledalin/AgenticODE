@@ -3,7 +3,7 @@ import re
 from .config import AppConfig
 from .executor import ExecResult, failure_reason
 from .llm import call_code, call_parsed, call_text
-from .prompts import (CODING_AGENT_SYSTEM_PROMPT_V5, CRITIC_AGENT_SYSTEM_PROMPT_V3,
+from .prompts import (CODING_AGENT_SYSTEM_PROMPT_V5, CRITIC_AGENT_SYSTEM_PROMPT_V4,
                       STRATEGIST_AGENT_SYSTEM_PROMPT_V3, generate_critic_prompt,
                       generate_debug_prompt, generate_strategist_prompt)
 
@@ -35,17 +35,17 @@ def fix_code(task: str, code: str, result: ExecResult, cfg: AppConfig) -> str:
 def _parse_critic_answer(text: str) -> tuple[str, float]:
     matches = _REWARD_RE.findall(text)
     if not matches:
-        raise ValueError('The report must end with a line "REWARD: <number between 0 and 1>".')
+        raise ValueError('The report must end with a line "REWARD: <number between 0 and 100>".')
     reward = float(matches[-1])
-    if not 0.0 <= reward <= 1.0:
-        raise ValueError(f"The reward must be between 0 and 1, got {reward}.")
+    if not 0.0 <= reward <= 100.0:
+        raise ValueError(f"The reward must be between 0 and 100, got {reward}.")
     return text.strip() + "\n", reward
 
 
 def critique(problem: str, plan: str, evaluation: dict | None,
              plots: list[tuple[str, bytes]], cfg: AppConfig) -> tuple[str, float]:
     """Ask the critic LLM to assess an attempt. `plots` are (file name, PNG bytes).
-    Returns the Markdown diagnostic report and the reward in [0, 1]."""
+    Returns the Markdown diagnostic report and the reward in [0, 100]."""
     prompt = generate_critic_prompt(problem, plan, evaluation, [name for name, _ in plots])
-    return call_parsed(cfg.critic, CRITIC_AGENT_SYSTEM_PROMPT_V3, prompt, _parse_critic_answer,
+    return call_parsed(cfg.critic, CRITIC_AGENT_SYSTEM_PROMPT_V4, prompt, _parse_critic_answer,
                        images=[png for _, png in plots], retries=cfg.llm_retries, role="critic")

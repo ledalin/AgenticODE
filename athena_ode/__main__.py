@@ -83,7 +83,7 @@ def main():
     try:
         critic_report, reward = critique(task["problem"], plan, report, plots, config)
         (run_dir / "critic_report.md").write_text(f"# Critic report\n\n{critic_report}")
-        print(f"Critic: reward {reward:.2f}, report saved to {run_dir / 'critic_report.md'}")
+        print(f"Critic: reward {reward:g}/100, report saved to {run_dir / 'critic_report.md'}")
     except LLMError as e:          # keep the run's results even if the critic is unavailable
         print(f"Critic failed: {e}")
 

@@ -155,7 +155,8 @@ class BaseEvaluator:
             return fail("solve() was not called or did not return a dict")
         # How the script says it solved the problem (not checked, recorded for the critic
         # and for comparing approaches). Strings are shortened: they come from generated code.
-        for key in ("approach", "method", "expression", "self_check"):
+        for key in ("approach", "method", "expression", "self_check",
+                    "answers", "rtol", "atol", "nfev"):
             report[key] = _shorten(result.get(key))
 
         # Structure of t and y.
