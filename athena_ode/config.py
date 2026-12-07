@@ -54,7 +54,7 @@ class AppConfig:
     critic: ModelConfig = ModelConfig(model="nvidia/nemotron-3.5-super-vl-120b-a12b", provider="nvidia")
 
     # --- Loop ---
-    max_iters: int = 5           # maximum code -> run -> verify -> critique iterations
+    max_iters: int = 3           # maximum code -> run -> verify -> critique iterations
     llm_retries: int = 2         # re-prompts when an LLM returns unparseable JSON
     max_debug_attempts: int = 3  # times the coder may fix a script that crashed
 

@@ -4,16 +4,25 @@ from .config import AppConfig
 from .executor import ExecResult, failure_reason
 from .llm import call_code, call_parsed, call_text
 from .prompts import (CODING_AGENT_SYSTEM_PROMPT_V7, CRITIC_AGENT_SYSTEM_PROMPT_V4,
-                      STRATEGIST_AGENT_SYSTEM_PROMPT_V4, generate_critic_prompt,
-                      generate_debug_prompt, generate_strategist_prompt)
+                      STRATEGIST_AGENT_SYSTEM_PROMPT_V5, generate_critic_prompt,
+                      generate_debug_prompt, generate_strategist_prompt,
+                      generate_strategist_refinement_prompt)
 
 # The critic ends its report with "REWARD: <number>" (Markdown emphasis tolerated).
 _REWARD_RE = re.compile(r"^[\s*_#>]*REWARD[\s*_]*:[\s*_]*([0-9]*\.?[0-9]+)", re.IGNORECASE | re.MULTILINE)
 
 
-def create_plan(problem: str, cfg: AppConfig) -> str:
-    """Ask the strategist LLM for a natural-language implementation plan for `problem`."""
-    return call_text(cfg.strategist, STRATEGIST_AGENT_SYSTEM_PROMPT_V4, generate_strategist_prompt(problem),
+def create_plan(problem: str, cfg: AppConfig, history: list[dict] | None = None,
+                previous_plan: str | None = None, critic_report: str | None = None) -> str:
+    """Ask the strategist LLM for a natural-language implementation plan for `problem`.
+    In later iterations, `history` (one entry per earlier iteration), the previous plan
+    and the critic's report on it are passed as well (contextual-bandit refinement)."""
+    if history:
+        prompt = generate_strategist_refinement_prompt(problem, history, previous_plan or "",
+                                                       critic_report or "")
+    else:
+        prompt = generate_strategist_prompt(problem)
+    return call_text(cfg.strategist, STRATEGIST_AGENT_SYSTEM_PROMPT_V5, prompt,
                      retries=cfg.llm_retries, role="strategist")
 
 

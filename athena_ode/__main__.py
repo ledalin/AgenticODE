@@ -3,6 +3,7 @@ Usage (from the project root):  python -m athena_ode problems/testproblem.json
 """
 import json
 import logging
+import re
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -29,19 +30,30 @@ def create_run_dir(problem_name: str) -> Path:
             run_dir, n = problem_dir / f"{stamp}_{n}", n + 1
 
 
-def main():
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+MAX_REWARD = 100
 
-    with open(sys.argv[1]) as f:
-        task = json.load(f)
+# The "## Summary" section of a critic report, up to the next heading.
+_SUMMARY_RE = re.compile(r"^##\s*Summary\s*\n(.*?)(?=^##\s|\Z)", re.MULTILINE | re.DOTALL)
 
-    run_dir = create_run_dir(task["problem_name"])
 
-    # Strategist: problem description -> natural-language implementation plan.
-    print("Creating Strategist now...")
-    plan = create_plan(task["problem"], config)
-    (run_dir / "plan.md").write_text(plan)
-    print(f"Plan saved to {run_dir / 'plan.md'}")
+def critic_summary(report_md: str) -> str:
+    """The critic's summary section as a single line (for the strategist's history)."""
+    m = _SUMMARY_RE.search(report_md)
+    return " ".join(m.group(1).split()) if m else ""
+
+
+def outcome_of(report: dict | None, success: bool) -> str:
+    """The outcome class of an iteration, as the critic's scoring defines it."""
+    if not success:
+        return "no valid solution (the script did not run successfully)"
+    if report is None:
+        return "not evaluated (no evaluator for this problem)"
+    return "evaluation passed" if report["passed"] else "evaluation failed"
+
+
+def run_iteration(task: dict, it_dir: Path, plan: str) -> dict:
+    """One action of the bandit: code the plan, run it (with the self-debug loop),
+    evaluate the result and let the critic assign the reward."""
     coder_prompt = generate_coder_prompt(plan)
 
     # Self-debug loop: write a script, run it, and let the coder fix it while it crashes.
@@ -49,7 +61,7 @@ def main():
     code = write_code(coder_prompt, config)
     attempts = []
     for n in range(1, config.max_debug_attempts + 2):      # first attempt + the fixes
-        attempt_dir = run_dir / f"attempt_{n}"
+        attempt_dir = it_dir / f"attempt_{n}"
         attempt_dir.mkdir()
         solver_path = attempt_dir / "solver.py"
         solver_path.write_text(code)
@@ -79,21 +91,84 @@ def main():
 
     # Critic: problem, plan, evaluation and plots -> diagnostic report and reward.
     plots = read_plots(attempt_dir / "output")
-    reward = None
+    critic_report, reward = None, None
     try:
         critic_report, reward = critique(task["problem"], plan, report, plots, config)
-        (run_dir / "critic_report.md").write_text(f"# Critic report\n\n{critic_report}")
-        print(f"Critic: reward {reward:g}/100, report saved to {run_dir / 'critic_report.md'}")
-    except LLMError as e:          # keep the run's results even if the critic is unavailable
+        (it_dir / "critic_report.md").write_text(f"# Critic report\n\n{critic_report}")
+        print(f"Critic: reward {reward:g}/{MAX_REWARD}, report saved to {it_dir / 'critic_report.md'}")
+    except LLMError as e:          # keep the iteration's results even if the critic is unavailable
         print(f"Critic failed: {e}")
 
-    summary = {"problem_name": task["problem_name"], "plan": "plan.md",
-               "success": attempts[-1]["success"],
-               "n_attempts": len(attempts), "attempts": attempts,
-               "evaluation_passed": report["passed"] if report else None,
-               "reward": reward, "plots": [name for name, _ in plots]}
-    (run_dir / "summary.json").write_text(json.dumps(summary, indent=2))
+    success = attempts[-1]["success"]
+    return {"success": success, "attempts": attempts, "report": report or {},
+            "plots": [name for name, _ in plots], "critic_report": critic_report,
+            "reward": reward, "outcome": outcome_of(report, success)}
+
+
+def main():
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+
+    with open(sys.argv[1]) as f:
+        task = json.load(f)
+
+    run_dir = create_run_dir(task["problem_name"])
+    history: list[dict] = []        # the bandit's context: one entry per earlier iteration
+    iterations: list[dict] = []     # everything, for summary.json
+    plan = critic_report = None
+    stop_reason = f"maximum number of iterations ({config.max_iters}) reached"
+
+    for k in range(1, config.max_iters + 1):
+        it_dir = run_dir / f"iteration_{k}"
+        it_dir.mkdir()
+        print(f"\n=== Iteration {k}/{config.max_iters} ===")
+        try:
+            # Strategist: problem (+ history, last plan and critic report) -> implementation plan.
+            print("Planning...")
+            plan = create_plan(task["problem"], config, history, plan, critic_report)
+            (it_dir / "plan.md").write_text(plan)
+            print(f"Plan saved to {it_dir / 'plan.md'}")
+            it = run_iteration(task, it_dir, plan)
+        except LLMError as e:
+            stop_reason = f"iteration {k}: {e}"
+            print(f"Stopping: {e}")
+            break
+
+        report = it["report"]
+        entry = {"iteration": k,
+                 "approach": report.get("approach"), "method": report.get("method"),
+                 "outcome": it["outcome"], "max_rel_err": report.get("max_rel_err"),
+                 "problems": report.get("problems") if it["success"] else [],
+                 "reward": it["reward"],
+                 "critic_summary": critic_summary(it["critic_report"] or "")}
+        history.append(entry)
+        iterations.append({**entry, "folder": it_dir.name, "success": it["success"],
+                           "n_attempts": len(it["attempts"]), "attempts": it["attempts"],
+                           "evaluation_passed": report.get("passed"), "plots": it["plots"]})
+        write_summary(run_dir, task, iterations, stop_reason="running")
+
+        if it["reward"] is None:
+            stop_reason = f"iteration {k}: the critic assigned no reward"
+            break
+        if it["reward"] >= MAX_REWARD:
+            stop_reason = f"iteration {k}: maximum reward reached"
+            break
+        critic_report = it["critic_report"]
+
+    write_summary(run_dir, task, iterations, stop_reason)
+    print(f"\nStopped: {stop_reason}")
     print(f"Run folder: {run_dir}")
+
+
+def write_summary(run_dir: Path, task: dict, iterations: list[dict], stop_reason: str) -> None:
+    rewarded = [it for it in iterations if it["reward"] is not None]
+    best = max(rewarded, key=lambda it: it["reward"]) if rewarded else None
+    summary = {"problem_name": task["problem_name"], "stop_reason": stop_reason,
+               "n_iterations": len(iterations),
+               "best_iteration": best["iteration"] if best else None,
+               "best_reward": best["reward"] if best else None,
+               "rewards": [it["reward"] for it in iterations],
+               "iterations": iterations}
+    (run_dir / "summary.json").write_text(json.dumps(summary, indent=2))
 
 
 if __name__ == "__main__":

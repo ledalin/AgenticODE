@@ -115,9 +115,7 @@ def extract_code(text: str, language: str = "python") -> str:
 
 
 def _invoke(cfg: ModelConfig, messages: list[BaseMessage], role: str, attempt: int) -> str:
-    print("creating chat model...")
     model = make_chat_model(cfg)
-    print("chat model created!")
     logger.debug("[%s] attempt %d prompt:\n%s", role, attempt, _text_of(messages[-1]))
     start = time.perf_counter()
     try:
