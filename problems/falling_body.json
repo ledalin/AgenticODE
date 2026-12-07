@@ -1,0 +1,4 @@
+{
+    "problem_name": "falling_body",
+    "problem": "A body weighing 8 lb falls from rest toward the earth from a great height. As it falls, air resistance acts upon it, and we assume that this resistance (in lb) is numerically equal to 2v, where v is the velocity (in ft/sec). Take the downward direction as positive and use g = 32 ft/sec^2. Set up the ODE for the velocity, solve it on the interval t in [0, 10] seconds, and find the velocity at t = 10 seconds."
+}

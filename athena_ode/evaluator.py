@@ -458,6 +458,75 @@ class CoupledHigherOrderEvaluator(BaseEvaluator):
                          v2, a2, -a1 ** 3 + v2 + x1 + np.sin(t)])      # x2'''
 
 
+class RlcCircuitEvaluator(BaseEvaluator):
+    """ODE-1000 RLC circuit: q'' + 500*q' + 1e6*q = 0, q(0) = 1, q'(0) = 0, t in [0, 0.01].
+    Underdamped: eigenvalues -250 +- i*omega_d with omega_d = sqrt(1e6 - 250^2) ~ 968.25,
+    i.e. about 1.5 periods on the interval. Despite the dataset's remark it is NOT stiff
+    (both eigenvalues have the same magnitude, 1000), so explicit methods are fine.
+    The problem asks only for q; the current q' is optional."""
+    t_end = 0.01
+    states = ["q", "q_dot"]
+    aliases = {"q": ["Q", "charge", "x", "y", "y1", "u"],
+               "q_dot": ["i", "I", "current", "dq", "dqdt", "dq_dt", "v", "y2", "x_dot", "y_dot"]}
+    optional_states = {"q_dot"}
+    R, K = 500.0, 1e6          # coefficients of q' and q
+
+    def y0(self):
+        return np.array([1.0, 0.0])
+
+    def rhs(self, t, y):
+        return np.array([y[1], -self.R * y[1] - self.K * y[0]])
+
+    def exact(self, t):
+        a = self.R / 2
+        wd = np.sqrt(self.K - a ** 2)
+        decay = np.exp(-a * t)
+        q = decay * (np.cos(wd * t) + a / wd * np.sin(wd * t))
+        q_dot = -decay * self.K / wd * np.sin(wd * t)
+        return np.vstack([q, q_dot])
+
+
+class DryingClothEvaluator(BaseEvaluator):
+    """Drying cloth: m' = -lambda*m, m(0) = 1 (humidity relative to its initial value),
+    t in [0, 100] min. lambda is not given; it follows from m(15) = 0.5:
+    lambda = ln(2)/15 ~ 0.0462 per min. The problem asks for the time t* with m(t*) = 0.02,
+    t* = 15*ln(50)/ln(2) ~ 84.66 min, which lies inside the interval."""
+    t_end = 100.0
+    states = ["m"]
+    aliases = {"m": ["humidity", "h", "x", "y", "y1", "u", "m_rel"]}
+    lam, m0 = np.log(2) / 15, 1.0
+
+    def y0(self):
+        return np.array([self.m0])
+
+    def rhs(self, t, y):
+        return -self.lam * y
+
+    def exact(self, t):
+        return (self.m0 * np.exp(-self.lam * t))[None, :]
+
+
+class FallingBodyEvaluator(BaseEvaluator):
+    """Falling body with linear air resistance, downward positive, g = 32 ft/s^2:
+    weight W = 8 lb, mass m = W/g = 1/4 slug, m*v' = W - 2*v  =>  v' = 32 - 8*v, v(0) = 0,
+    t in [0, 10] s. v = 4*(1 - exp(-8t)); terminal velocity W/2 = 4 ft/s, so v(10) ~ 4.
+    An agent may also return the distance fallen; it is not asked for and not compared."""
+    t_end = 10.0
+    states = ["v"]
+    aliases = {"v": ["velocity", "x_dot", "y", "y1", "u", "v_ft_s"]}
+    W, k, g = 8.0, 2.0, 32.0
+
+    def y0(self):
+        return np.array([0.0])
+
+    def rhs(self, t, y):
+        return self.g - self.k * self.g / self.W * y      # (W - k*v) / (W/g)
+
+    def exact(self, t):
+        v_term, rate = self.W / self.k, self.k * self.g / self.W
+        return (v_term * (1 - np.exp(-rate * t)))[None, :]
+
+
 EVALUATORS: dict[str, type[BaseEvaluator]] = {
     "damped_oscillator": DampedOscillatorEvaluator,
     "dahlquist": DahlquistEvaluator,
@@ -467,6 +536,9 @@ EVALUATORS: dict[str, type[BaseEvaluator]] = {
     "ODE BENCHMARK 0": OdeBench0Evaluator,
     "ODE BENCHMARK 17": OdeBench17Evaluator,
     "coupled_higher_order": CoupledHigherOrderEvaluator,
+    "rlc_circuit": RlcCircuitEvaluator,
+    "drying_cloth": DryingClothEvaluator,
+    "falling_body": FallingBodyEvaluator,
 }
 
 

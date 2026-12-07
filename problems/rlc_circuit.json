@@ -1,0 +1,4 @@
+{
+    "problem_name": "rlc_circuit",
+    "problem": "The charge q(t) on a capacitor in an RLC circuit follows d2q/dt2 + 500*dq/dt + 10^6*q = 0. At t=0, q(0)=1, dq/dt(0)=0. Compute q(t) for t in [0, 0.01]."
+}

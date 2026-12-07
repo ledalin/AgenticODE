@@ -1,0 +1,4 @@
+{
+    "problem_name": "drying_cloth",
+    "problem": "We denote the humidity of a cloth in a drying machine at time $t \\ge 0$ (in minutes) by $m(t)$, measured relative to its initial humidity, so $m(0) = m_0 = 1$. It holds:\n- During drying, the decrease in humidity is proportional to the humidity.\n- After 15 minutes the cloth still has 50% of its original humidity $m_0$.\nSet up an appropriate differential equation describing this process and solve it on the interval $t \\in [0, 100]$ minutes. How long does it take until the cloth has just 2% of its original humidity?"
+}

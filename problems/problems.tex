@@ -128,4 +128,35 @@ Two coupled third order equations
 All initial conditions are zero: $x_1(0) = \dot{x}_1(0) = \ddot{x}_1(0) = x_2(0) = \dot{x}_2(0) = \ddot{x}_2(0) = 0$.
 Solve the equations on the interval $t \in [0, 1]$.
 
+\section{RLC circuit}
+\label{sec:rlc-circuit}
+
+The charge $q(t)$ on a capacitor in an RLC circuit follows
+\[
+\ddot{q} + 500\,\dot{q} + 10^6\,q = 0, \qquad q(0) = 1,\quad \dot{q}(0) = 0.
+\]
+Compute $q(t)$ for $t \in [0, 0.01]$.
+
+\section{Drying cloth}
+\label{sec:drying-cloth}
+
+We denote the humidity of a cloth in a drying machine at time $t \ge 0$ (in minutes) by $m(t)$,
+measured relative to its initial humidity, so $m(0) = m_0 = 1$. It holds:
+\begin{itemize}
+  \item During drying, the decrease in humidity is proportional to the humidity.
+  \item After 15 minutes the cloth still has $50\,\%$ of its original humidity $m_0$.
+\end{itemize}
+Set up an appropriate differential equation describing this process and solve it on the interval
+$t \in [0, 100]$ minutes. How long does it take until the cloth has just $2\,\%$ of its original
+humidity?
+
+\section{Falling body with air resistance}
+\label{sec:falling-body}
+
+A body weighing 8\,lb falls from rest toward the earth from a great height. As it falls, air
+resistance acts upon it, and we assume that this resistance (in lb) is numerically equal to $2v$,
+where $v$ is the velocity (in ft/sec). Take the downward direction as positive and use
+$g = 32$\,ft/sec$^2$. Set up the ODE for the velocity, solve it on the interval $t \in [0, 10]$
+seconds, and find the velocity at $t = 10$ seconds.
+
 \end{document}
