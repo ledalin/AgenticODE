@@ -610,6 +610,44 @@ class OdeBench4Evaluator(BaseEvaluator):
         return (self.E * (1 - np.exp(-t / (self.R * self.C))))[None, :]
 
 
+class OdeBench9Evaluator(BaseEvaluator):
+    """ODE benchmark 9: E. coli doubling every 20 min, P(0) = 60, t in [0, 180] min.
+    Continuous exponential growth P' = r*P with r = ln(2)/20, P = 60 * 2^(t/20).
+    The problem asks for the time to reach 20,000 cells: t = 20*log2(20000/60) ~ 167.6 min."""
+    t_end = 180.0
+    states = ["P"]
+    aliases = {"P": ["N", "population", "cells", "x", "y", "y1", "u"]}
+    r, P0 = np.log(2) / 20, 60.0
+
+    def y0(self):
+        return np.array([self.P0])
+
+    def rhs(self, t, y):
+        return self.r * y
+
+    def exact(self, t):
+        return (self.P0 * np.exp(self.r * t))[None, :]
+
+
+class RadioactiveDecayEvaluator(BaseEvaluator):
+    """Radioactive decay, m(0) = 50 mg, m(2) = 45 mg (10% lost after 2 h), t in [0, 4] h:
+    m' = -k*m with exp(-2k) = 0.9, k = -ln(0.9)/2 ~ 0.0527 per hour, m = 50 * 0.9^(t/2).
+    The problem asks for m(4) = 50 * 0.81 = 40.5 mg, the last point of the trajectory."""
+    t_end = 4.0
+    states = ["m"]
+    aliases = {"m": ["N", "M", "mass", "x", "y", "y1", "u", "A", "Q"]}
+    k, m0 = -np.log(0.9) / 2, 50.0
+
+    def y0(self):
+        return np.array([self.m0])
+
+    def rhs(self, t, y):
+        return -self.k * y
+
+    def exact(self, t):
+        return (self.m0 * np.exp(-self.k * t))[None, :]
+
+
 EVALUATORS: dict[str, type[BaseEvaluator]] = {
     "damped_oscillator": DampedOscillatorEvaluator,
     "dahlquist": DahlquistEvaluator,
@@ -618,6 +656,7 @@ EVALUATORS: dict[str, type[BaseEvaluator]] = {
     "hires": HiresEvaluator,
     "ODE BENCHMARK 0": OdeBench0Evaluator,
     "ODE BENCHMARK 4": OdeBench4Evaluator,
+    "ODE BENCHMARK 9": OdeBench9Evaluator,
     "ODE BENCHMARK 17": OdeBench17Evaluator,
     "coupled_higher_order": CoupledHigherOrderEvaluator,
     "rlc_circuit": RlcCircuitEvaluator,
@@ -626,6 +665,7 @@ EVALUATORS: dict[str, type[BaseEvaluator]] = {
     "deceptive_stiffness": DeceptiveStiffnessEvaluator,
     "misleading_log_exp": MisleadingLogExpEvaluator,
     "newton_cooling_unknown_t0": NewtonCoolingUnknownT0Evaluator,
+    "radioactive_decay": RadioactiveDecayEvaluator,
 }
 
 

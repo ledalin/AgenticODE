@@ -10,7 +10,7 @@
 
 \section{Dahlquist test equation}
 \label{sec:dahlquist}
-\emph{Source: \texttt{dahlquist.json}}
+\emph{Source: \texttt{dahlquist.json (self)}}
 
 Consider the Dahlquist test equation
 \[
@@ -21,7 +21,7 @@ Solve the equation on the interval $t \in [0, 5]$.
 
 \section{Damped harmonic oscillator}
 \label{sec:damped_oscillator}
-\emph{Source: \texttt{damped\_oscillator.json}}
+\emph{Source: \texttt{damped\_oscillator.json (self)}}
 
 Consider the damped harmonic oscillator
 \[
@@ -33,7 +33,7 @@ Solve the equation on the interval $t \in [0, 20]$ and plot $x(t)$.
 
 \section{Newton's law of cooling}
 \label{sec:newton_cooling}
-\emph{Source: \texttt{newton\_cooling.json}}
+\emph{Source: \texttt{newton\_cooling.json} (self)}
 
 A cup of coffee cools according to Newton's law of cooling
 \[
@@ -46,7 +46,7 @@ Solve the equation on the interval $t \in [0, 60]$ and plot $T(t)$.
 
 \section{Robertson kinetics}
 \label{sec:robertson_kinetics}
-\emph{Source: \texttt{robertson\_kinetics.json}}
+\emph{Source: \texttt{robertson\_kinetics.json} (bhari)}
 
 Consider the Robertson chemical kinetics problem
 \[
@@ -68,7 +68,7 @@ the components $y_1(t)$, $y_2(t)$ and $y_3(t)$.
 
 \section{HIRES}
 \label{sec:hires}
-\emph{Source: \texttt{hires.json}}
+\emph{Source: \texttt{hires.json} (bhari)}
 
 
 The problem is of the form
@@ -107,7 +107,7 @@ Solve the equation on the time interval and plot the solution.
 A population of protozoa grows at a constant relative rate of 0.7944 per individual per day.     On day zero, the population consists of two protozoa.      Calculate the population size after six days?
 
 
-\section{ODE benchmark 4}
+\section{ODE benchmark 4 (comparitive analysis index 4)}
 \label{sec:ODE-BENCHMARK-4}
 
 A $5\,\mu$F capacitor is charged through a $10\,$k$\Omega$ resistor from a $12\,$V battery. The
@@ -117,6 +117,16 @@ capacitor to reach $8\,$V.
 
 % Not shown to the agents: tau = RC = 0.05 s, V = 12 (1 - e^{-t/tau}), t = tau ln 3 = 0.0549 s.
 
+\section{ODE benchmark 9}
+\label{sec:ODE-BENCHMARK-9}
+
+Escherichia coli, a common bacteria found in the human intestine, divides into two cells every
+20 minutes when placed in a nutrient-rich medium. The initial population of the culture is 60 cells.
+Solve the equation for the population on the interval $t \in [0, 180]$ minutes and calculate the
+time required for the population to reach 20{,}000 cells.
+
+% Not shown to the agents: P' = (ln 2/20) P, P = 60 * 2^{t/20}, t = 20 log2(20000/60) = 167.6 min.
+
 \section{ODE benchmark 17}
 \label{sec:ODE-BENCHMARK-17}
 
@@ -124,7 +134,7 @@ A tank contains 100\,L of water with 5\,kg salt. Brine (0.3\,kg/L) enters at 2\,
 
 
 
-\section{Coupled Higher Order differential equation}
+\section{Coupled Higher Order differential equation (YT)}
 \label{sec:coupled higher order ode}
 
 Two coupled third order equations
@@ -147,7 +157,7 @@ The charge $q(t)$ on a capacitor in an RLC circuit follows
 \]
 Compute $q(t)$ for $t \in [0, 0.01]$.
 
-\section{Drying cloth}
+\section{Drying cloth (mathe 3)}
 \label{sec:drying-cloth}
 
 We denote the humidity of a cloth in a drying machine at time $t \ge 0$ (in minutes) by $m(t)$,
@@ -160,7 +170,7 @@ Set up an appropriate differential equation describing this process and solve it
 $t \in [0, 100]$ minutes. How long does it take until the cloth has just $2\,\%$ of its original
 humidity?
 
-\section{Falling body with air resistance}
+\section{Falling body with air resistance (comparitive analysis 6)}
 \label{sec:falling-body}
 
 A body weighing 8\,lb falls from rest toward the earth from a great height. As it falls, air
@@ -195,7 +205,7 @@ on the interval $t \in [20, 30]$ and plot $y(t)$.
 % y = (t^4 - 20^4)/4. In floating point e^{t^2} overflows for t > 26.64, so integrating the
 % unsimplified right-hand side fails; SymPy simplifies the term only for a real symbol t.
 
-\section{Newton's law of cooling with unknown initial temperature}
+\section{Newton's law of cooling with unknown initial temperature (comparitive analysis 0)}
 \label{sec:newton-cooling-unknown-t0}
 
 A body at an unknown temperature is placed in a room which is held at a constant temperature of
@@ -205,5 +215,15 @@ temperature of the body on the interval $t \in [0, 20]$ minutes, where $t = 0$ i
 is placed in the room.
 
 % Not shown to the agents: T' = -k (T - 30), k = ln(2)/10, T(0) = -30 F, T = 30 - 60 * 2^{-t/10}.
+
+\section{Radioactive decay (comparitive analysis 8)}
+\label{sec:radioactive-decay}
+
+A certain radioactive material is known to decay at a rate proportional to the amount present. If
+initially there are 50 milligrams of the material present and after two hours it is observed that
+the material has lost $10\,\%$ of its original mass, find the mass of the material after four hours.
+Solve the equation for the mass on the interval $t \in [0, 4]$ hours.
+
+% Not shown to the agents: m' = -k m, k = -ln(0.9)/2, m = 50 * 0.9^{t/2}, m(4) = 40.5 mg.
 
 \end{document}

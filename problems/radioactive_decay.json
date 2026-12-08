@@ -1,0 +1,4 @@
+{
+    "problem_name": "radioactive_decay",
+    "problem": "A certain radioactive material is known to decay at a rate proportional to the amount present. If initially there are 50 milligrams of the material present and after two hours it is observed that the material has lost 10% of its original mass, find the mass of the material after four hours. Solve the equation for the mass on the interval t in [0, 4] hours."
+}

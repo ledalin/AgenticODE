@@ -1,0 +1,4 @@
+{
+    "problem_name": "ODE BENCHMARK 9",
+    "problem": "Escherichia coli, a common bacteria found in the human intestine, divides into two cells every 20 minutes when placed in a nutrient-rich medium. The initial population of the culture is 60 cells. Solve the equation for the population on the interval t in [0, 180] minutes and calculate the time required for the population to reach 20,000 cells."
+}
