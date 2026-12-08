@@ -211,12 +211,6 @@ def call_json(cfg: ModelConfig, system: str, user: str, *,
 def call_code(cfg: ModelConfig, system: str, user: str, *,
               language: str = "python", retries: int = 2,
               role: str = "coder") -> str:
-    """Ask the model for code and return the contents of its fenced code block.
-
-    Code is requested as a plain ```python block rather than inside JSON:
-    escaping a whole script into a JSON string is a common source of
-    malformed output.
-    """
     return _call_with_retries(cfg, system, user,
                               lambda text: extract_code(text, language), retries, role)
 

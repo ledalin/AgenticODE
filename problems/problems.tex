@@ -107,6 +107,16 @@ Solve the equation on the time interval and plot the solution.
 A population of protozoa grows at a constant relative rate of 0.7944 per individual per day.     On day zero, the population consists of two protozoa.      Calculate the population size after six days?
 
 
+\section{ODE benchmark 4}
+\label{sec:ODE-BENCHMARK-4}
+
+A $5\,\mu$F capacitor is charged through a $10\,$k$\Omega$ resistor from a $12\,$V battery. The
+capacitor is initially uncharged. Solve the equation for the voltage across the capacitor on the
+interval $t \in [0, 0.1]$ seconds and calculate how long it will take for the voltage across the
+capacitor to reach $8\,$V.
+
+% Not shown to the agents: tau = RC = 0.05 s, V = 12 (1 - e^{-t/tau}), t = tau ln 3 = 0.0549 s.
+
 \section{ODE benchmark 17}
 \label{sec:ODE-BENCHMARK-17}
 
@@ -158,5 +168,42 @@ resistance acts upon it, and we assume that this resistance (in lb) is numerical
 where $v$ is the velocity (in ft/sec). Take the downward direction as positive and use
 $g = 32$\,ft/sec$^2$. Set up the ODE for the velocity, solve it on the interval $t \in [0, 10]$
 seconds, and find the velocity at $t = 10$ seconds.
+
+\section{Deceptively stiff equation (SciML-Dataset)}
+\label{sec:deceptive-stiffness}
+
+Solve the initial value problem
+\[
+\frac{dy}{dt} = \left((t-2)^4 - t^4 + 8t^3 - 24t^2 + 32t - 16\right) y + e^{t}, \qquad y(0) = 0,
+\]
+on the interval $t \in [0, 5]$ and plot $y(t)$.
+
+% Not shown to the agents: the coefficient cancels exactly, (t-2)^4 = t^4 - 8t^3 + 24t^2 - 32t + 16,
+% so y' = e^t and y = e^t - 1. The problem is not stiff; an explicit solver suffices.
+
+\section{Misleading logarithm--exponential cancellation}
+\label{sec:misleading-log-exp}
+
+From the SciML-agent dataset (symbolic equivalence set, inverse functions). Solve the initial
+value problem
+\[
+\frac{dy}{dt} = 10^{8}\left(\log\left(e^{t^2}\right) - t^2\right) y + t^3, \qquad y(20) = 0,
+\]
+on the interval $t \in [20, 30]$ and plot $y(t)$.
+
+% Not shown to the agents: log(e^{t^2}) = t^2, so the coefficient is 0, y' = t^3 and
+% y = (t^4 - 20^4)/4. In floating point e^{t^2} overflows for t > 26.64, so integrating the
+% unsimplified right-hand side fails; SymPy simplifies the term only for a real symbol t.
+
+\section{Newton's law of cooling with unknown initial temperature}
+\label{sec:newton-cooling-unknown-t0}
+
+A body at an unknown temperature is placed in a room which is held at a constant temperature of
+$30\,^\circ$F. If after 10 minutes the temperature of the body is $0\,^\circ$F and after 20 minutes
+the temperature of the body is $15\,^\circ$F, find the unknown initial temperature. Determine the
+temperature of the body on the interval $t \in [0, 20]$ minutes, where $t = 0$ is the time the body
+is placed in the room.
+
+% Not shown to the agents: T' = -k (T - 30), k = ln(2)/10, T(0) = -30 F, T = 30 - 60 * 2^{-t/10}.
 
 \end{document}

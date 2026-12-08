@@ -1,0 +1,4 @@
+{
+    "problem_name": "ODE BENCHMARK 4",
+    "problem": "A 5μF capacitor is charged through a 10kΩ resistor from a 12V battery. The capacitor is initially uncharged. Solve the equation for the voltage across the capacitor on the interval t in [0, 0.1] seconds and calculate how long it will take for the voltage across the capacitor to reach 8V."
+}

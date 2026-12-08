@@ -774,12 +774,10 @@ def generate_strategist_refinement_prompt(problem: str, history: list[dict],
 
 
 def generate_coder_prompt(plan: str) -> str:
-    """User message for the coding agent: the strategist's implementation plan."""
     return f"[IMPLEMENTATION_PLAN]:\n{plan}\n"
 
 
 def generate_critic_prompt(problem: str, plan: str, evaluation: dict | None, plot_names: list[str]) -> str:
-    """User message for the critic. The plot images themselves are attached separately."""
     if evaluation is None:
         evaluation_text = "No automatic evaluation is available for this problem."
     else:

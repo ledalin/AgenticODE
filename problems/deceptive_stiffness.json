@@ -1,0 +1,4 @@
+{
+    "problem_name": "deceptive_stiffness",
+    "problem": "Solve the initial value problem\n$$\\frac{dy}{dt} = \\left((t-2)^4 - t^4 + 8t^3 - 24t^2 + 32t - 16\\right) y + e^{t}, \\qquad y(0) = 0,$$\non the interval $t \\in [0, 5]$ and plot $y(t)$."
+}

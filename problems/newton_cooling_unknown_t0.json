@@ -1,0 +1,4 @@
+{
+    "problem_name": "newton_cooling_unknown_t0",
+    "problem": "Newton's Law of Cooling: A body at an unknown temperature is placed in a room which is held at a constant temperature of 30°F. If after 10 minutes the temperature of the body is 0°F and after 20 minutes the temperature of the body is 15°F, find the unknown initial temperature. Determine the temperature of the body on the interval t in [0, 20] minutes, where t = 0 is the time the body is placed in the room."
+}

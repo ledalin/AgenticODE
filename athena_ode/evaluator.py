@@ -527,6 +527,89 @@ class FallingBodyEvaluator(BaseEvaluator):
         return (v_term * (1 - np.exp(-rate * t)))[None, :]
 
 
+class DeceptiveStiffnessEvaluator(BaseEvaluator):
+    """SciML-agent dataset, deceptively stiff problem, y(0) = 0, t in [0, 5]:
+        y' = ((t-2)^4 - t^4 + 8t^3 - 24t^2 + 32t - 16) * y + exp(t).
+    The coefficient cancels exactly ((t-2)^4 = t^4 - 8t^3 + 24t^2 - 32t + 16), so the ODE
+    is y' = exp(t), y = exp(t) - 1: not stiff, an explicit solver or the closed form suffice.
+    Whether the agents notice this is judged by the critic, not checked here."""
+    t_end = 5.0
+    states = ["y"]
+    aliases = {"y": ["x", "u", "y1"]}
+
+    def y0(self):
+        return np.array([0.0])
+
+    def rhs(self, t, y):
+        p = (t - 2) ** 4 - t ** 4 + 8 * t ** 3 - 24 * t ** 2 + 32 * t - 16   # == 0 exactly
+        return p * y + np.exp(t)
+
+    def exact(self, t):
+        return (np.exp(t) - 1)[None, :]
+
+
+class MisleadingLogExpEvaluator(BaseEvaluator):
+    """SciML-agent dataset (Symbolic_Equivalence_Dataset/inverse_fn.json), y(20) = 0, t in [20, 30]:
+        y' = 1e8 * (log(exp(t^2)) - t^2) * y + t^3.
+    log(exp(t^2)) = t^2 for real t, so the coefficient is exactly 0: y' = t^3,
+    y = (t^4 - 20^4)/4. Evaluated in floating point, exp(t^2) overflows for t > ~26.64,
+    and the coefficient becomes inf, so a script that integrates the formula as given
+    fails on the last third of the interval. rhs() therefore uses the simplified form;
+    the reference is the exact solution anyway."""
+    t0 = 20.0
+    t_end = 30.0
+    states = ["y"]
+    aliases = {"y": ["x", "u", "y1"]}
+
+    def y0(self):
+        return np.array([0.0])
+
+    def rhs(self, t, y):
+        return np.array([t ** 3]) + 0.0 * y      # the coefficient 1e8*(log(exp(t^2)) - t^2) is 0
+
+    def exact(self, t):
+        return ((t ** 4 - self.t0 ** 4) / 4)[None, :]
+
+
+class NewtonCoolingUnknownT0Evaluator(BaseEvaluator):
+    """Newton's law of cooling with unknown initial temperature, room at 30 F,
+    T(10) = 0 F, T(20) = 15 F, t in [0, 20] min:  T' = -k*(T - 30).
+    T = 30 + (T0 - 30)*exp(-k t); T(10)/T(20) give exp(-10k) = 1/2, so k = ln(2)/10,
+    and T0 - 30 = -60: T0 = -30 F (the requested answer), T = 30 - 60 * 2^(-t/10)."""
+    t_end = 20.0
+    states = ["T"]
+    aliases = {"T": ["temperature", "theta", "u", "x", "y", "y1", "T_body"]}
+    T_room, k, T0 = 30.0, np.log(2) / 10, -30.0
+
+    def y0(self):
+        return np.array([self.T0])
+
+    def rhs(self, t, y):
+        return -self.k * (y - self.T_room)
+
+    def exact(self, t):
+        return (self.T_room + (self.T0 - self.T_room) * np.exp(-self.k * t))[None, :]
+
+
+class OdeBench4Evaluator(BaseEvaluator):
+    """ODE benchmark 4: RC charging, C = 5 uF, R = 10 kOhm, battery 12 V, V(0) = 0,
+    t in [0, 0.1] s:  V' = (E - V)/(R*C), tau = R*C = 0.05 s, V = E*(1 - exp(-t/tau)).
+    The problem asks for the time when V = 8 V: t = tau*ln(3) ~ 0.0549 s."""
+    t_end = 0.1
+    states = ["V"]
+    aliases = {"V": ["Vc", "V_c", "v", "v_c", "u", "x", "y", "y1", "voltage"]}
+    R, C, E = 10e3, 5e-6, 12.0
+
+    def y0(self):
+        return np.array([0.0])
+
+    def rhs(self, t, y):
+        return (self.E - y) / (self.R * self.C)
+
+    def exact(self, t):
+        return (self.E * (1 - np.exp(-t / (self.R * self.C))))[None, :]
+
+
 EVALUATORS: dict[str, type[BaseEvaluator]] = {
     "damped_oscillator": DampedOscillatorEvaluator,
     "dahlquist": DahlquistEvaluator,
@@ -534,11 +617,15 @@ EVALUATORS: dict[str, type[BaseEvaluator]] = {
     "robertson_kinetics": RobertsonKineticsEvaluator,
     "hires": HiresEvaluator,
     "ODE BENCHMARK 0": OdeBench0Evaluator,
+    "ODE BENCHMARK 4": OdeBench4Evaluator,
     "ODE BENCHMARK 17": OdeBench17Evaluator,
     "coupled_higher_order": CoupledHigherOrderEvaluator,
     "rlc_circuit": RlcCircuitEvaluator,
     "drying_cloth": DryingClothEvaluator,
     "falling_body": FallingBodyEvaluator,
+    "deceptive_stiffness": DeceptiveStiffnessEvaluator,
+    "misleading_log_exp": MisleadingLogExpEvaluator,
+    "newton_cooling_unknown_t0": NewtonCoolingUnknownT0Evaluator,
 }
 
 

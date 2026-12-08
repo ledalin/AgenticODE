@@ -52,11 +52,9 @@ def outcome_of(report: dict | None, success: bool) -> str:
 
 
 def run_iteration(task: dict, it_dir: Path, plan: str) -> dict:
-    """One action of the bandit: code the plan, run it (with the self-debug loop),
-    evaluate the result and let the critic assign the reward."""
     coder_prompt = generate_coder_prompt(plan)
 
-    # Self-debug loop: write a script, run it, and let the coder fix it while it crashes.
+    # Self-debug loop: write a script, run it, and let the coder fix it if it crashes.
     print("Writing Code now")
     code = write_code(coder_prompt, config)
     attempts = []

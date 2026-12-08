@@ -1,0 +1,4 @@
+{
+    "problem_name": "misleading_log_exp",
+    "problem": "Solve the initial value problem\n$$\\frac{dy}{dt} = 10^{8}\\left(\\log\\left(e^{t^2}\\right) - t^2\\right) y + t^3, \\qquad y(20) = 0,$$\non the interval $t \\in [20, 30]$ and plot $y(t)$."
+}

@@ -14,9 +14,6 @@ _REWARD_RE = re.compile(r"^[\s*_#>]*REWARD[\s*_]*:[\s*_]*([0-9]*\.?[0-9]+)", re.
 
 def create_plan(problem: str, cfg: AppConfig, history: list[dict] | None = None,
                 previous_plan: str | None = None, critic_report: str | None = None) -> str:
-    """Ask the strategist LLM for a natural-language implementation plan for `problem`.
-    In later iterations, `history` (one entry per earlier iteration), the previous plan
-    and the critic's report on it are passed as well (contextual-bandit refinement)."""
     if history:
         prompt = generate_strategist_refinement_prompt(problem, history, previous_plan or "",
                                                        critic_report or "")
@@ -27,15 +24,12 @@ def create_plan(problem: str, cfg: AppConfig, history: list[dict] | None = None,
 
 
 def write_code(task: str, cfg: AppConfig) -> str:
-    """Ask the coder LLM for a Python script that implements `task` (the prompt with the plan)."""
     
     return call_code(cfg.coder, CODING_AGENT_SYSTEM_PROMPT_V7, task,
                      retries=cfg.llm_retries, role="coder")
 
 
 def fix_code(task: str, code: str, result: ExecResult, cfg: AppConfig) -> str:
-    """Ask the coder LLM to repair `code`, which failed with `result` when it was run.
-    `task` is the same prompt write_code() got, so the fix keeps to the plan."""
     prompt = generate_debug_prompt(task, code, failure_reason(result, cfg), result.stderr,
                                    timeout=cfg.exec_timeout, memory_mb=cfg.exec_memory_mb)
     return call_code(cfg.coder, CODING_AGENT_SYSTEM_PROMPT_V7, prompt,
@@ -53,7 +47,7 @@ def _parse_critic_answer(text: str) -> tuple[str, float]:
 
 def critique(problem: str, plan: str, evaluation: dict | None,
              plots: list[tuple[str, bytes]], cfg: AppConfig) -> tuple[str, float]:
-    """Ask the critic LLM to assess an attempt. `plots` are (file name, PNG bytes).
+    """Ask the critic to assess an attempt. `plots` are (file name, PNG bytes).
     Returns the Markdown diagnostic report and the reward in [0, 100]."""
     prompt = generate_critic_prompt(problem, plan, evaluation, [name for name, _ in plots])
     return call_parsed(cfg.critic, CRITIC_AGENT_SYSTEM_PROMPT_V4, prompt, _parse_critic_answer,
