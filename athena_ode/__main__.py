@@ -5,13 +5,14 @@ import json
 import logging
 import re
 import sys
+import time
 from datetime import datetime
 from pathlib import Path
 
 from .agents import create_plan, critique, fix_code, write_code
 from .config import config
 from .executor import failure_reason, read_plots, run_script
-from .llm import LLMError
+from .llm import LLMError, summarize_usage, take_usage
 from .prompts import generate_coder_prompt
 from .evaluator import evaluate_run
 
@@ -114,11 +115,15 @@ def main():
     iterations: list[dict] = []     # everything, for summary.json
     plan = critic_report = None
     stop_reason = f"maximum number of iterations ({config.max_iters}) reached"
+    all_calls: list[dict] = []      # usage records of every LLM request in this run
+    run_start = time.perf_counter()
+    take_usage()                    # start from an empty usage log
 
     for k in range(1, config.max_iters + 1):
         it_dir = run_dir / f"iteration_{k}"
         it_dir.mkdir()
         print(f"\n=== Iteration {k}/{config.max_iters} ===")
+        it_start = time.perf_counter()
         try:
             # Strategist: problem (+ history, last plan and critic report) -> implementation plan.
             print("Planning...")
@@ -129,7 +134,11 @@ def main():
         except LLMError as e:
             stop_reason = f"iteration {k}: {e}"
             print(f"Stopping: {e}")
+            # The aborted iteration's requests still count towards the run's usage.
+            all_calls += save_usage(it_dir)
             break
+        calls = save_usage(it_dir)
+        all_calls += calls
 
         report = it["report"]
         entry = {"iteration": k,
@@ -141,8 +150,11 @@ def main():
         history.append(entry)
         iterations.append({**entry, "folder": it_dir.name, "success": it["success"],
                            "n_attempts": len(it["attempts"]), "attempts": it["attempts"],
-                           "evaluation_passed": report.get("passed"), "plots": it["plots"]})
-        write_summary(run_dir, task, iterations, stop_reason="running")
+                           "evaluation_passed": report.get("passed"), "plots": it["plots"],
+                           "duration_s": round(time.perf_counter() - it_start, 3),
+                           "usage": summarize_usage(calls)})
+        write_summary(run_dir, task, iterations, "running", all_calls,
+                      time.perf_counter() - run_start)
 
         if it["reward"] is None:
             stop_reason = f"iteration {k}: the critic assigned no reward"
@@ -152,12 +164,21 @@ def main():
             break
         critic_report = it["critic_report"]
 
-    write_summary(run_dir, task, iterations, stop_reason)
+    write_summary(run_dir, task, iterations, stop_reason, all_calls,
+                  time.perf_counter() - run_start)
     print(f"\nStopped: {stop_reason}")
     print(f"Run folder: {run_dir}")
 
 
-def write_summary(run_dir: Path, task: dict, iterations: list[dict], stop_reason: str) -> None:
+def save_usage(it_dir: Path) -> list[dict]:
+    """Collect the usage records of the iteration's LLM requests and save them per call."""
+    calls = take_usage()
+    (it_dir / "usage.json").write_text(json.dumps(calls, indent=2))
+    return calls
+
+
+def write_summary(run_dir: Path, task: dict, iterations: list[dict], stop_reason: str,
+                  all_calls: list[dict], duration: float) -> None:
     rewarded = [it for it in iterations if it["reward"] is not None]
     best = max(rewarded, key=lambda it: it["reward"]) if rewarded else None
     summary = {"problem_name": task["problem_name"], "stop_reason": stop_reason,
@@ -165,6 +186,8 @@ def write_summary(run_dir: Path, task: dict, iterations: list[dict], stop_reason
                "best_iteration": best["iteration"] if best else None,
                "best_reward": best["reward"] if best else None,
                "rewards": [it["reward"] for it in iterations],
+               "duration_s": round(duration, 3),
+               "usage": summarize_usage(all_calls),
                "iterations": iterations}
     (run_dir / "summary.json").write_text(json.dumps(summary, indent=2))
 

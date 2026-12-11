@@ -32,7 +32,7 @@ class ModelConfig:
 
 
 def _default_strategist() -> ModelConfig:      
-    return ModelConfig(model="gemini-3.5-flash", provider="google")
+    return ModelConfig(model="gemini-3.8-flash", provider="google")
 
 
 def _default_coder() -> ModelConfig:       
@@ -40,23 +40,28 @@ def _default_coder() -> ModelConfig:
 
 
 def _default_critic() -> ModelConfig:   
-    return ModelConfig(model="gemini-3.6-flash", provider="google")
+    return ModelConfig(model="gemini-3.8-flash", provider="google")
 
 
 @dataclass(frozen=True)
 class AppConfig:
 
     # --- Agents ---
-    strategist: ModelConfig = ModelConfig(model="qwen/qwen3.8-27b", provider="groq")
+    #strategist: ModelConfig = field(default_factory=_default_strategist)
+    strategist: ModelConfig = ModelConfig(model="gemini-4-hydrogen", provider="google")
+    #strategist: ModelConfig = ModelConfig(model="qwen/qwen3.8-27b", provider="groq")
     #strategist: ModelConfig = field(default_factory=_default_strategist)
     coder: ModelConfig = field(default_factory=_default_coder)
+    #coder: ModelConfig = ModelConfig(model="poolside/laguna-xs-2.1", provider="nvidia")
+    #coder: ModelConfig = ModelConfig(model="qwen/qwen3.8-27b", provider="groq")
     #critic: ModelConfig = field(default_factory=_default_critic)
     critic: ModelConfig = ModelConfig(model="nvidia/nemotron-3.5-super-vl-120b-a12b", provider="nvidia")
+
 
     # --- Loop ---
     max_iters: int = 3           
     llm_retries: int = 2         # re-prompts when an LLM returns unparseable JSON
-    max_debug_attempts: int = 3 
+    max_debug_attempts: int = 2 
 
     # --- Execution ---
     exec_timeout: int = 120                    # seconds before a generated script is killed

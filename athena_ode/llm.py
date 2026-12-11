@@ -19,12 +19,47 @@ from .config import ModelConfig
 
 logger = logging.getLogger("athena_ode.llm")
 
-REQUEST_TIMEOUT = 180   # seconds per API request
+REQUEST_TIMEOUT = 90   # seconds per API request
 API_RETRIES = 2         # client-side retries for transient API errors (rate limits, 5xx)
 
 
 class LLMError(RuntimeError):
     """The model could not produce a usable answer after all retries."""
+
+
+# Usage recording: every request (including failed ones and parse retries) adds one
+# record here; the run loop collects them with `take_usage()` after each iteration.
+_usage_records: list[dict] = []
+
+
+def take_usage() -> list[dict]:
+    """Return the usage records of all requests since the last call, and clear them."""
+    records = _usage_records.copy()
+    _usage_records.clear()
+    return records
+
+
+def summarize_usage(records: list[dict]) -> dict:
+    """Totals of a list of usage records, overall and per agent role.
+    Token counts a provider did not report are left out of the sums (see n_missing_tokens)."""
+    def totals(recs: list[dict]) -> dict:
+        def total(key):
+            return sum(r[key] for r in recs if r.get(key) is not None)
+        return {"n_calls": len(recs),
+                "n_failed_calls": sum(r["error"] is not None for r in recs),
+                "input_tokens": total("input_tokens"),
+                "output_tokens": total("output_tokens"),
+                "reasoning_tokens": total("reasoning_tokens"),
+                "n_missing_tokens": sum(r["error"] is None and r["output_tokens"] is None
+                                        for r in recs),
+                "llm_time_s": round(total("elapsed_s"), 3)}
+
+    roles = dict.fromkeys(r["role"] for r in records)          # in order of first use
+    return {**totals(records),
+            "by_role": {role: {"model": f'{recs[0]["provider"]}:{recs[0]["model"]}',
+                               **totals(recs)}
+                        for role in roles
+                        for recs in [[r for r in records if r["role"] == role]]}}
 
 
 # Model construction
@@ -45,10 +80,8 @@ def make_chat_model(cfg: ModelConfig) -> BaseChatModel:
         # ChatNVIDIA has no client-side retry option; an unknown max_retries would
         # be forwarded to the API, which rejects it with HTTP 400.
         return ChatNVIDIA(model=cfg.model, temperature=cfg.temperature,
-                          timeout=REQUEST_TIMEOUT)
+                          timeout=REQUEST_TIMEOUT, max_completion_tokens=16384)
     
-    # ModelConfig already validates the provider; this guards against a provider
-    # being added to PROVIDER_ENV_KEYS without a branch here.
     raise ValueError(f"No chat model implemented for provider {cfg.provider!r}.")
 
 
@@ -117,15 +150,27 @@ def extract_code(text: str, language: str = "python") -> str:
 def _invoke(cfg: ModelConfig, messages: list[BaseMessage], role: str, attempt: int) -> str:
     model = make_chat_model(cfg)
     logger.debug("[%s] attempt %d prompt:\n%s", role, attempt, _text_of(messages[-1]))
+    record = {"role": role, "provider": cfg.provider, "model": cfg.model, "attempt": attempt,
+              "elapsed_s": None, "input_tokens": None, "output_tokens": None,
+              "reasoning_tokens": None, "finish_reason": None, "error": None}
+    _usage_records.append(record)
     start = time.perf_counter()
     try:
         response = model.invoke(messages)
     except Exception as e:
+        record["elapsed_s"] = round(time.perf_counter() - start, 3)
+        record["error"] = f"{type(e).__name__}: {e}"[:500]
         raise LLMError(f"[{role}] {cfg.provider}:{cfg.model} request failed: {e}") from e
     elapsed = time.perf_counter() - start
 
     text = response.text
     usage = getattr(response, "usage_metadata", None) or {}
+    meta = getattr(response, "response_metadata", None) or {}
+    record.update(elapsed_s=round(elapsed, 3),
+                  input_tokens=usage.get("input_tokens"),
+                  output_tokens=usage.get("output_tokens"),
+                  reasoning_tokens=(usage.get("output_token_details") or {}).get("reasoning"),
+                  finish_reason=meta.get("finish_reason") or meta.get("stop_reason"))
     print("printing logger info now...\n")
     logger.info("[%s] %s:%s attempt %d  %.1fs  tokens in/out %s/%s",
                 role, cfg.provider, cfg.model, attempt, elapsed,

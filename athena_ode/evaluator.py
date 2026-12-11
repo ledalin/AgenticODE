@@ -648,6 +648,85 @@ class RadioactiveDecayEvaluator(BaseEvaluator):
         return (self.m0 * np.exp(-self.k * t))[None, :]
 
 
+class VanDerPolMuEvaluator(BaseEvaluator):
+    """VDPOL from the IVP test set (Mazzia & Magherini), vdpol_mu form, mu = 1e3:
+        z'' = mu*(1 - z^2)*z' - z,  z(0) = 2, z'(0) = 0,  t in [0, 2*mu] = [0, 2000].
+    Very stiff on the slow parts, with near-discontinuous jumps of z near t ~ 807 and ~ 1614.
+    No closed form. Test-set reference at t = 2000 (RADAU, rtol = atol = 1.1e-18):
+        z = 1.706167732170469, z' = -0.8928097010248125e-3.
+    The Radau reference matches these to ~1e-14. BDF diverges at the reference tolerances,
+    so LSODA is the second solver (agrees with Radau to ~1e-6 relative)."""
+    t_end = 2000.0
+    states = ["z", "z_dot"]
+    aliases = {"z": ["y1", "x", "y", "u"],
+               "z_dot": ["y2", "dz", "dzdt", "dz_dt", "x_dot", "y_dot", "v", "zp", "z_prime"]}
+    ref_method, ref_check_method = "Radau", "LSODA"
+    mu = 1e3
+
+    def y0(self):
+        return np.array([2.0, 0.0])
+
+    def rhs(self, t, y):
+        return np.array([y[1], self.mu * (1 - y[0] ** 2) * y[1] - y[0]])
+
+    def jac(self, t, y):
+        return np.array([[0.0, 1.0],
+                         [-2 * self.mu * y[0] * y[1] - 1, self.mu * (1 - y[0] ** 2)]])
+
+
+class VanDerPolEpsEvaluator(BaseEvaluator):
+    """VDPOL from the IVP test set, rescaled vdpol_eps form, eps = 1e-6 (= 1/mu^2):
+        y1' = y2,  y2' = ((1 - y1^2)*y2 - y1)/eps,  y(0) = (2, 0),  t in [0, 2].
+    Same dynamics as VanDerPolMuEvaluator on a unit time scale (jumps near t ~ 0.807, 1.614).
+    Test-set reference at t = 2: y1 = 1.706167732170483, y2 = -0.8928097010247975.
+    Reference Radau, check LSODA (BDF diverges at the reference tolerances)."""
+    t_end = 2.0
+    states = ["y1", "y2"]
+    aliases = {"y1": ["z", "x", "y", "u", "x1"], "y2": ["z_dot", "x2", "v", "y_dot", "dy1"]}
+    ref_method, ref_check_method = "Radau", "LSODA"
+    eps = 1e-6
+
+    def y0(self):
+        return np.array([2.0, 0.0])
+
+    def rhs(self, t, y):
+        return np.array([y[1], ((1 - y[0] ** 2) * y[1] - y[0]) / self.eps])
+
+    def jac(self, t, y):
+        return np.array([[0.0, 1.0],
+                         [(-2 * y[0] * y[1] - 1) / self.eps, (1 - y[0] ** 2) / self.eps]])
+
+
+class ForestBiomassEvaluator(BaseEvaluator):
+    """Forest biomass compartments (living trees L, dead trees D, humus H), t in [0, 100] years:
+        L' = -a*L,  D' = b*L - c*D,  H' = c*D - e*H,  a = b = 5, c = 3, e = 1,
+        L(0) = 10000, D(0) = H(0) = 0.
+    Linear chain, eigenvalues -5, -3, -1 (mildly stiff at most, explicit methods are fine).
+    Closed form:
+        L = 1e4 * exp(-5t),  D = 25000 * (exp(-3t) - exp(-5t)),
+        H = 18750 * (exp(-t) - 2*exp(-3t) + exp(-5t)).
+    The problem asks for L(1) = 1e4 * exp(-5) ~ 67.38 (the dataset answer 67.5 is rounded);
+    D and H are optional because only L is asked for."""
+    t_end = 100.0
+    states = ["L", "D", "H"]
+    aliases = {"L": ["living", "living_trees", "x", "x1", "y1", "u1", "T"],
+               "D": ["dead", "dead_trees", "y", "x2", "y2", "u2"],
+               "H": ["humus", "z", "x3", "y3", "u3"]}
+    optional_states = {"D", "H"}
+    a, b, c, e = 5.0, 5.0, 3.0, 1.0
+
+    def y0(self):
+        return np.array([1e4, 0.0, 0.0])
+
+    def rhs(self, t, y):
+        L, D, H = y
+        return np.array([-self.a * L, self.b * L - self.c * D, self.c * D - self.e * H])
+
+    def exact(self, t):
+        e1, e3, e5 = np.exp(-t), np.exp(-3 * t), np.exp(-5 * t)
+        return np.vstack([1e4 * e5, 25000 * (e3 - e5), 18750 * (e1 - 2 * e3 + e5)])
+
+
 EVALUATORS: dict[str, type[BaseEvaluator]] = {
     "damped_oscillator": DampedOscillatorEvaluator,
     "dahlquist": DahlquistEvaluator,
@@ -666,6 +745,9 @@ EVALUATORS: dict[str, type[BaseEvaluator]] = {
     "misleading_log_exp": MisleadingLogExpEvaluator,
     "newton_cooling_unknown_t0": NewtonCoolingUnknownT0Evaluator,
     "radioactive_decay": RadioactiveDecayEvaluator,
+    "vanderpol_mu": VanDerPolMuEvaluator,
+    "vanderpol_eps": VanDerPolEpsEvaluator,
+    "forest_biomass": ForestBiomassEvaluator,
 }
 
 

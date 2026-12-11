@@ -1,0 +1,4 @@
+{
+    "problem_name": "vanderpol_mu",
+    "problem": "Solve the van der Pol equation\n$$z'' = \\mu\\,(1 - z^2)\\,z' - z, \\qquad \\mu = 10^3,$$\nwith the initial conditions $z(0) = 2$, $z'(0) = 0$ on the interval $t \\in [0, 2000]$."
+}

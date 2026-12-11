@@ -1,0 +1,4 @@
+{
+    "problem_name": "vanderpol_eps",
+    "problem": "Solve the rescaled van der Pol system\n$$y_1' = y_2, \\qquad y_2' = \\frac{(1 - y_1^2)\\,y_2 - y_1}{\\varepsilon}, \\qquad \\varepsilon = 10^{-6},$$\nwith the initial conditions $y_1(0) = 2$, $y_2(0) = 0$ on the interval $t \\in [0, 2]$. Report $y_1$ and $y_2$ at $t = 2$ and plot $y_1(t)$."
+}
