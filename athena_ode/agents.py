@@ -3,8 +3,8 @@ import re
 from .config import AppConfig
 from .executor import ExecResult, failure_reason
 from .llm import call_code, call_parsed, call_text
-from .prompts import (CODING_AGENT_SYSTEM_PROMPT_V7, CRITIC_AGENT_SYSTEM_PROMPT_V4,
-                      STRATEGIST_AGENT_SYSTEM_PROMPT_V5, generate_critic_prompt,
+from .prompts import (CODING_AGENT_SYSTEM_PROMPT_V8, CRITIC_AGENT_SYSTEM_PROMPT_V6,
+                      STRATEGIST_AGENT_SYSTEM_PROMPT_V6, generate_critic_prompt,
                       generate_debug_prompt, generate_strategist_prompt,
                       generate_strategist_refinement_prompt)
 
@@ -19,20 +19,20 @@ def create_plan(problem: str, cfg: AppConfig, history: list[dict] | None = None,
                                                        critic_report or "")
     else:
         prompt = generate_strategist_prompt(problem)
-    return call_text(cfg.strategist, STRATEGIST_AGENT_SYSTEM_PROMPT_V5, prompt,
+    return call_text(cfg.strategist, STRATEGIST_AGENT_SYSTEM_PROMPT_V6, prompt,
                      retries=cfg.llm_retries, role="strategist")
 
 
 def write_code(task: str, cfg: AppConfig) -> str:
     
-    return call_code(cfg.coder, CODING_AGENT_SYSTEM_PROMPT_V7, task,
+    return call_code(cfg.coder, CODING_AGENT_SYSTEM_PROMPT_V8, task,
                      retries=cfg.llm_retries, role="coder")
 
 
 def fix_code(task: str, code: str, result: ExecResult, cfg: AppConfig) -> str:
     prompt = generate_debug_prompt(task, code, failure_reason(result, cfg), result.stderr,
                                    timeout=cfg.exec_timeout, memory_mb=cfg.exec_memory_mb)
-    return call_code(cfg.coder, CODING_AGENT_SYSTEM_PROMPT_V7, prompt,
+    return call_code(cfg.coder, CODING_AGENT_SYSTEM_PROMPT_V8, prompt,
                      retries=cfg.llm_retries, role="coder-debug")
 
 def _parse_critic_answer(text: str) -> tuple[str, float]:
@@ -50,5 +50,5 @@ def critique(problem: str, plan: str, evaluation: dict | None,
     """Ask the critic to assess an attempt. `plots` are (file name, PNG bytes).
     Returns the Markdown diagnostic report and the reward in [0, 100]."""
     prompt = generate_critic_prompt(problem, plan, evaluation, [name for name, _ in plots])
-    return call_parsed(cfg.critic, CRITIC_AGENT_SYSTEM_PROMPT_V4, prompt, _parse_critic_answer,
+    return call_parsed(cfg.critic, CRITIC_AGENT_SYSTEM_PROMPT_V6, prompt, _parse_critic_answer,
                        images=[png for _, png in plots], retries=cfg.llm_retries, role="critic")

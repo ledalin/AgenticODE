@@ -4,6 +4,7 @@ Usage (from the project root):
     python -m athena_ode.batch                         # all problems, 5 repetitions
     python -m athena_ode.batch -k 3 rlc_circuit hires  # selected problems (name or path)
     python -m athena_ode.batch --resume runs/_batches/<batch>   # continue a stopped batch
+    python -m athena_ode.batch --resume runs/_batches/<batch> --retry-errors   # also redo failed runs
 
 Every run is a separate `python -m athena_ode <problem>` process, so it behaves exactly
 like a single run and writes its usual folder runs/<problem_name>/<timestamp>/.
@@ -14,6 +15,9 @@ The batch folder runs/_batches/<name>/ holds
 Runs are interleaved by repetition (repetition 1 of every problem, then repetition 2, ...),
 so a partial batch still covers all problems and consecutive requests to one provider
 are spread over different problems.
+The batch stops after MAX_CONSECUTIVE_PROVIDER_ERRORS provider errors in a row (e.g. an
+exhausted quota). A run redone with --retry-errors gets a new manifest entry; the old
+one is kept and marked "superseded": true, so evaluations must skip superseded entries.
 """
 import argparse
 import dataclasses
@@ -32,6 +36,10 @@ from .config import PROJECT_ROOT, config
 PROBLEMS_DIR = PROJECT_ROOT / "problems"
 BATCHES_DIR = config.runs_dir / "_batches"
 EXCLUDED_PROBLEMS = {"template.json"}
+MAX_CONSECUTIVE_PROVIDER_ERRORS = 3
+# Runs --retry-errors repeats. "unusable_llm_response" and "no_reward" are not among them:
+# they can be failures of the agents, and repeating them would distort the results.
+RETRY_STATUSES = {"provider_error", "batch_timeout", "crashed"}
 
 _RUN_FOLDER_RE = re.compile(r"^Run folder: (.+)$", re.MULTILINE)
 
@@ -131,6 +139,11 @@ def run_one(problem: Path, problem_name: str, log_path: Path, timeout: float | N
     }
 
 
+def active_runs(manifest: dict) -> list[dict]:
+    """The manifest entries that count, i.e. without runs replaced by a retry."""
+    return [r for r in manifest["runs"] if not r.get("superseded")]
+
+
 def write_manifest(batch_dir: Path, manifest: dict) -> None:
     tmp = batch_dir / "manifest.json.tmp"
     tmp.write_text(json.dumps(manifest, indent=2))
@@ -148,7 +161,12 @@ def main():
                         help="seconds after which a single run is killed (default: none)")
     parser.add_argument("--resume", type=Path,
                         help="batch folder to continue; skips runs already in its manifest")
+    parser.add_argument("--retry-errors", action="store_true",
+                        help="with --resume: also redo runs that ended with "
+                             + ", ".join(sorted(RETRY_STATUSES)))
     args = parser.parse_args()
+    if args.retry_errors and not args.resume:
+        parser.error("--retry-errors needs --resume")
 
     if args.resume:
         batch_dir = args.resume.resolve()
@@ -171,19 +189,28 @@ def main():
         write_manifest(batch_dir, manifest)
     (batch_dir / "logs").mkdir(exist_ok=True)
 
-    done = {(r["problem_file"], r["repetition"]) for r in manifest["runs"]}
+    done = {(r["problem_file"], r["repetition"]) for r in active_runs(manifest)
+            if not (args.retry_errors and r["status"] in RETRY_STATUSES)}
     todo = [(rep, p) for rep in range(1, repeats + 1) for p in problems
             if (str(p.relative_to(PROJECT_ROOT)), rep) not in done]
     print(f"Batch {batch_dir}: {len(problems)} problems x {repeats} repetitions, "
           f"{len(todo)} runs to do")
+    if todo:
+        manifest.pop("finished", None)
+    provider_errors = 0             # in a row
 
     for i, (rep, problem) in enumerate(todo, 1):
         problem_file = str(problem.relative_to(PROJECT_ROOT))
         problem_name = json.loads(problem.read_text())["problem_name"]
-        log_path = batch_dir / "logs" / f"{problem.stem}_rep{rep}.log"
+        replaced = [r for r in manifest["runs"]
+                    if (r["problem_file"], r["repetition"]) == (problem_file, rep)]
+        suffix = f"_retry{len(replaced)}" if replaced else ""       # keep the earlier logs
+        log_path = batch_dir / "logs" / f"{problem.stem}_rep{rep}{suffix}.log"
         print(f"[{i}/{len(todo)}] {problem_name} (repetition {rep}) ...", flush=True)
 
         result = run_one(problem, problem_name, log_path, args.timeout)
+        for r in replaced:          # only now, so an interrupted retry keeps the old entry
+            r["superseded"] = True
         manifest["runs"].append({"problem_name": problem_name, "problem_file": problem_file,
                                  "repetition": rep,
                                  "log": str(log_path.relative_to(PROJECT_ROOT)), **result})
@@ -192,10 +219,18 @@ def main():
               f"best reward={result['best_reward']}, {result['duration_s']:.0f}s "
               f"-> {result['run_dir']}", flush=True)
 
-    manifest["finished"] = datetime.now().isoformat(timespec="seconds")
-    write_manifest(batch_dir, manifest)
-    statuses = [r["status"] for r in manifest["runs"]]
-    print(f"\nDone: {len(statuses)} runs, "
+        provider_errors = provider_errors + 1 if result["status"] == "provider_error" else 0
+        if provider_errors >= MAX_CONSECUTIVE_PROVIDER_ERRORS:
+            print(f"\nStopping: {provider_errors} provider errors in a row. Last one:\n"
+                  f"    {(result['stop_reason'] or '')[:400]}\n"
+                  f"Continue later with: python -m athena_ode.batch --resume {batch_dir} --retry-errors")
+            break
+    else:
+        if todo:
+            manifest["finished"] = datetime.now().isoformat(timespec="seconds")
+            write_manifest(batch_dir, manifest)
+    statuses = [r["status"] for r in active_runs(manifest)]
+    print(f"\nRuns in this batch: {len(statuses)} of {len(problems) * repeats}, "
           + ", ".join(f"{s}: {statuses.count(s)}" for s in sorted(set(statuses))))
     print(f"Manifest: {batch_dir / 'manifest.json'}")
 

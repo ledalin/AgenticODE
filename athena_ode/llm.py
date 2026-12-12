@@ -20,6 +20,7 @@ from .config import ModelConfig
 logger = logging.getLogger("athena_ode.llm")
 
 REQUEST_TIMEOUT = 90   # seconds per API request
+NVIDIA_TIMEOUT = 300   # the critic's reasoning model can need several minutes for one answer
 API_RETRIES = 2         # client-side retries for transient API errors (rate limits, 5xx)
 
 
@@ -80,7 +81,7 @@ def make_chat_model(cfg: ModelConfig) -> BaseChatModel:
         # ChatNVIDIA has no client-side retry option; an unknown max_retries would
         # be forwarded to the API, which rejects it with HTTP 400.
         return ChatNVIDIA(model=cfg.model, temperature=cfg.temperature,
-                          timeout=REQUEST_TIMEOUT, max_completion_tokens=16384)
+                          timeout=NVIDIA_TIMEOUT, max_completion_tokens=16384)
     
     raise ValueError(f"No chat model implemented for provider {cfg.provider!r}.")
 

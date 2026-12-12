@@ -28,6 +28,21 @@ def _normalize(name) -> str:
     return re.sub(r"[^a-z0-9]", "", str(name).lower().replace("'", "dot"))
 
 
+def _numbers(value, name: str = "") -> list[tuple[str, float]]:
+    """All finite numbers in an answers dict (also nested ones), as (name, value)."""
+    if isinstance(value, dict):
+        return [x for k, v in value.items() for x in _numbers(v, f"{name}.{k}" if name else str(k))]
+    if isinstance(value, (list, tuple)):
+        return [x for i, v in enumerate(value) for x in _numbers(v, f"{name}[{i}]")]
+    if isinstance(value, bool) or value is None:
+        return []
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return []
+    return [(name[:100], number)] if np.isfinite(number) else []
+
+
 def _shorten(value, limit: int = 1000):
     """Strings (also inside dicts and lists) cut to `limit` characters."""
     if isinstance(value, str):
@@ -52,6 +67,8 @@ class BaseEvaluator:
                                            # a dict sets it per state, e.g. {"x": 1e-4, "v": 1e-3}
     ref_method: str = "DOP853"             # reference solver when there is no exact solution
     ref_check_method: str = "Radau"        # second solver, to check the reference is trustworthy
+    answer_tol: float = 1e-3               # max relative error of a requested scalar result; looser
+                                           # than `tol`, so that a sensibly rounded value passes
     jac = None                             # subclasses may define jac(self, t, y) -> (n, n) array
 
     # One reference per evaluator class, reused while later runs stay inside its time range:
@@ -75,6 +92,39 @@ class BaseEvaluator:
         `y` is in reference state order. Build each entry with self.limit(); a failed
         check fails the evaluation."""
         return {}
+
+    def expected_answers(self) -> dict[str, float]:
+        """The scalar results the problem explicitly asks for (name -> correct value).
+        Empty if the problem only asks for the solution itself."""
+        return {}
+
+    def at(self, t: float, state: str) -> float:
+        """Reference value of `state` at time t (for expected_answers)."""
+        y, _ = self.reference_solution(np.array([float(t)]))
+        return float(y[self.states.index(state), 0])
+
+    def check_answers(self, answers) -> dict[str, dict]:
+        """Compare the reported answers with expected_answers().
+        The scripts choose the names of their answers freely, so the values are matched: a
+        requested result passes if any reported number agrees with it. The expected value is
+        deliberately not part of the report, because the report reaches the agents through
+        the critic and they could copy it in the next iteration."""
+        reported = _numbers(answers)
+        checks = {}
+        for name, expected in self.expected_answers().items():
+            check = {"reported_as": None, "value": None, "rel_err": None,
+                     "tol": self.answer_tol, "passed": False}
+            if reported:
+                scale = abs(expected) or 1.0
+                key, value = min(reported, key=lambda kv: abs(kv[1] - expected))
+                err = abs(value - expected) / scale
+                check["passed"] = bool(err <= self.answer_tol)
+                # For a wrong answer the closest number may be an unrelated one, so it is
+                # only named if it is the single candidate.
+                if check["passed"] or len(reported) == 1:
+                    check.update(reported_as=key, value=value, rel_err=float(f"{err:.1g}"))
+            checks[name] = check
+        return checks
 
     @staticmethod
     def limit(value: float, max: float | None = None, min: float | None = None) -> dict:
@@ -236,6 +286,19 @@ class BaseEvaluator:
             if not check["passed"]:
                 bounds = " and ".join(f"{k} {check[k]:g}" for k in ("min", "max") if check[k] is not None)
                 report["problems"].append(f"{name} = {check['value']:.3e} violates {bounds}")
+
+        # Scalar results the problem asks for, e.g. "how long does it take until ...".
+        report["answer_checks"] = self.check_answers(result.get("answers"))
+        for name, check in report["answer_checks"].items():
+            if check["passed"]:
+                continue
+            if check["value"] is not None:
+                report["problems"].append(
+                    f"requested result '{name}' is wrong: {check['reported_as']} = {check['value']:.6g} "
+                    f"exceeds the relative tolerance {check['tol']:.0e}")
+            else:
+                report["problems"].append(
+                    f"requested result '{name}' is missing or wrong: no reported answer matches it")
 
         report["passed"] = not report["problems"]
         return report
@@ -399,6 +462,9 @@ class OdeBench0Evaluator(BaseEvaluator):
     aliases = {"P": ["N", "population", "protozoa", "x", "y", "y1", "u"]}
     r, P0 = 0.7944, 2.0
 
+    def expected_answers(self):
+        return {"population after 6 days": self.at(6.0, self.states[0])}
+
     def y0(self):
         return np.array([self.P0])
 
@@ -422,6 +488,9 @@ class OdeBench17Evaluator(BaseEvaluator):
                "S": ["salt", "salt_amount", "m_salt", "amount", "A", "Q", "m", "x", "y"]}
     q_in, s_in, c = 2.0, 0.3, 0.1
     V0, S0 = 100.0, 5.0
+
+    def expected_answers(self):
+        return {"salt amount after 30 minutes": self.at(30.0, "S")}
 
     def y0(self):
         return np.array([self.V0, self.S0])
@@ -496,6 +565,9 @@ class DryingClothEvaluator(BaseEvaluator):
     aliases = {"m": ["humidity", "h", "x", "y", "y1", "u", "m_rel"]}
     lam, m0 = np.log(2) / 15, 1.0
 
+    def expected_answers(self):
+        return {"time until 2% humidity": 15 * np.log2(50.0)}
+
     def y0(self):
         return np.array([self.m0])
 
@@ -515,6 +587,9 @@ class FallingBodyEvaluator(BaseEvaluator):
     states = ["v"]
     aliases = {"v": ["velocity", "x_dot", "y", "y1", "u", "v_ft_s"]}
     W, k, g = 8.0, 2.0, 32.0
+
+    def expected_answers(self):
+        return {"velocity at t = 10 s": self.at(10.0, self.states[0])}
 
     def y0(self):
         return np.array([0.0])
@@ -581,6 +656,9 @@ class NewtonCoolingUnknownT0Evaluator(BaseEvaluator):
     aliases = {"T": ["temperature", "theta", "u", "x", "y", "y1", "T_body"]}
     T_room, k, T0 = 30.0, np.log(2) / 10, -30.0
 
+    def expected_answers(self):
+        return {"initial temperature": self.T0}
+
     def y0(self):
         return np.array([self.T0])
 
@@ -599,6 +677,9 @@ class OdeBench4Evaluator(BaseEvaluator):
     states = ["V"]
     aliases = {"V": ["Vc", "V_c", "v", "v_c", "u", "x", "y", "y1", "voltage"]}
     R, C, E = 10e3, 5e-6, 12.0
+
+    def expected_answers(self):
+        return {"time to reach 8 V": 0.05 * np.log(3.0)}      # RC = 0.05 s, 12*(1 - e^{-t/RC}) = 8
 
     def y0(self):
         return np.array([0.0])
@@ -619,6 +700,9 @@ class OdeBench9Evaluator(BaseEvaluator):
     aliases = {"P": ["N", "population", "cells", "x", "y", "y1", "u"]}
     r, P0 = np.log(2) / 20, 60.0
 
+    def expected_answers(self):
+        return {"time to reach 20,000 cells": 20 * np.log2(20000 / 60)}
+
     def y0(self):
         return np.array([self.P0])
 
@@ -637,6 +721,9 @@ class RadioactiveDecayEvaluator(BaseEvaluator):
     states = ["m"]
     aliases = {"m": ["N", "M", "mass", "x", "y", "y1", "u", "A", "Q"]}
     k, m0 = -np.log(0.9) / 2, 50.0
+
+    def expected_answers(self):
+        return {"mass after 4 hours": self.at(4.0, self.states[0])}
 
     def y0(self):
         return np.array([self.m0])
@@ -686,6 +773,9 @@ class VanDerPolEpsEvaluator(BaseEvaluator):
     ref_method, ref_check_method = "Radau", "LSODA"
     eps = 1e-6
 
+    def expected_answers(self):
+        return {"y1 at t = 2": self.at(2.0, "y1"), "y2 at t = 2": self.at(2.0, "y2")}
+
     def y0(self):
         return np.array([2.0, 0.0])
 
@@ -714,6 +804,9 @@ class ForestBiomassEvaluator(BaseEvaluator):
                "H": ["humus", "z", "x3", "y3", "u3"]}
     optional_states = {"D", "H"}
     a, b, c, e = 5.0, 5.0, 3.0, 1.0
+
+    def expected_answers(self):
+        return {"living trees after 1 year": self.at(1.0, "L")}
 
     def y0(self):
         return np.array([1e4, 0.0, 0.0])

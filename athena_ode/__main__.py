@@ -31,7 +31,7 @@ def create_run_dir(problem_name: str) -> Path:
             run_dir, n = problem_dir / f"{stamp}_{n}", n + 1
 
 
-MAX_REWARD = 100
+REWARD_THRESHOLD = 95
 
 # The "## Summary" section of a critic report, up to the next heading.
 _SUMMARY_RE = re.compile(r"^##\s*Summary\s*\n(.*?)(?=^##\s|\Z)", re.MULTILINE | re.DOTALL)
@@ -94,7 +94,7 @@ def run_iteration(task: dict, it_dir: Path, plan: str) -> dict:
     try:
         critic_report, reward = critique(task["problem"], plan, report, plots, config)
         (it_dir / "critic_report.md").write_text(f"# Critic report\n\n{critic_report}")
-        print(f"Critic: reward {reward:g}/{MAX_REWARD}, report saved to {it_dir / 'critic_report.md'}")
+        print(f"Critic: reward {reward:g}/{100}, report saved to {it_dir / 'critic_report.md'}")
     except LLMError as e:          # keep the iteration's results even if the critic is unavailable
         print(f"Critic failed: {e}")
 
@@ -159,8 +159,8 @@ def main():
         if it["reward"] is None:
             stop_reason = f"iteration {k}: the critic assigned no reward"
             break
-        if it["reward"] >= MAX_REWARD:
-            stop_reason = f"iteration {k}: maximum reward reached"
+        if it["reward"] >= REWARD_THRESHOLD:
+            stop_reason = f"iteration {k}: high enough reward reached"
             break
         critic_report = it["critic_report"]
 
