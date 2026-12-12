@@ -3,6 +3,7 @@
 Usage (from the project root):
     python -m athena_ode.batch                         # all problems, 5 repetitions
     python -m athena_ode.batch -k 3 rlc_circuit hires  # selected problems (name or path)
+    python -m athena_ode.batch --single-agent --name ablation   # ablation: one agent, one script
     python -m athena_ode.batch --resume runs/_batches/<batch>   # continue a stopped batch
     python -m athena_ode.batch --resume runs/_batches/<batch> --retry-errors   # also redo failed runs
 
@@ -31,7 +32,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from .config import PROJECT_ROOT, config
+from .config import PROJECT_ROOT, AppConfig, config, single_agent_config
 
 PROBLEMS_DIR = PROJECT_ROOT / "problems"
 BATCHES_DIR = config.runs_dir / "_batches"
@@ -64,9 +65,9 @@ def resolve_problems(selection: list[str]) -> list[Path]:
     return paths
 
 
-def config_snapshot() -> dict:
+def config_snapshot(cfg: AppConfig) -> dict:
     """The configuration every run of the batch uses (runs read the same config.py)."""
-    return json.loads(json.dumps(dataclasses.asdict(config), default=str))
+    return json.loads(json.dumps(dataclasses.asdict(cfg), default=str))
 
 
 def classify(summary: dict | None, exit_code: int | None, timed_out: bool) -> str:
@@ -98,12 +99,14 @@ def find_run_dir(log_text: str, problem_name: str, started: float) -> Path | Non
     return max(candidates, key=lambda d: d.stat().st_mtime) if candidates else None
 
 
-def run_one(problem: Path, problem_name: str, log_path: Path, timeout: float | None) -> dict:
+def run_one(problem: Path, problem_name: str, log_path: Path, timeout: float | None,
+            single_agent: bool) -> dict:
     """Run the pipeline once on `problem` in its own process and describe the outcome."""
     started = time.time()
     with open(log_path, "w") as log:
         # Own process group, so a timeout or Ctrl-C also stops the generated script.
-        proc = subprocess.Popen([sys.executable, "-m", "athena_ode", str(problem)],
+        flags = ["--single-agent"] if single_agent else []
+        proc = subprocess.Popen([sys.executable, "-m", "athena_ode", *flags, str(problem)],
                                 cwd=PROJECT_ROOT, stdout=log, stderr=subprocess.STDOUT,
                                 env={**os.environ, "PYTHONUNBUFFERED": "1"},
                                 start_new_session=True)
@@ -164,6 +167,8 @@ def main():
     parser.add_argument("--retry-errors", action="store_true",
                         help="with --resume: also redo runs that ended with "
                              + ", ".join(sorted(RETRY_STATUSES)))
+    parser.add_argument("--single-agent", action="store_true",
+                        help="ablation: one agent, one script, no debugging and no refinement")
     args = parser.parse_args()
     if args.retry_errors and not args.resume:
         parser.error("--retry-errors needs --resume")
@@ -173,18 +178,25 @@ def main():
         manifest = json.loads((batch_dir / "manifest.json").read_text())
         problems = [PROJECT_ROOT / p for p in manifest["problems"]]
         repeats = manifest["repeats"]
-        if manifest["config"] != config_snapshot():
+        # The mode belongs to the batch, so a resumed batch never mixes both modes.
+        single_agent = manifest["config"].get("single_agent", False)
+        if args.single_agent and not single_agent:
+            parser.error("this batch was not started with --single-agent")
+        cfg = single_agent_config(config) if single_agent else config
+        if manifest["config"] != config_snapshot(cfg):
             print("WARNING: config.py differs from the configuration this batch started with.")
     else:
         problems = resolve_problems(args.problems)
         repeats = args.repeats
+        single_agent = args.single_agent
+        cfg = single_agent_config(config) if single_agent else config
         name = args.name or datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
         batch_dir = BATCHES_DIR / name
         batch_dir.mkdir(parents=True, exist_ok=False)
         manifest = {"started": datetime.now().isoformat(timespec="seconds"),
                     "repeats": repeats,
                     "problems": [str(p.relative_to(PROJECT_ROOT)) for p in problems],
-                    "config": config_snapshot(),
+                    "config": config_snapshot(cfg),
                     "runs": []}
         write_manifest(batch_dir, manifest)
     (batch_dir / "logs").mkdir(exist_ok=True)
@@ -208,7 +220,7 @@ def main():
         log_path = batch_dir / "logs" / f"{problem.stem}_rep{rep}{suffix}.log"
         print(f"[{i}/{len(todo)}] {problem_name} (repetition {rep}) ...", flush=True)
 
-        result = run_one(problem, problem_name, log_path, args.timeout)
+        result = run_one(problem, problem_name, log_path, args.timeout, single_agent)
         for r in replaced:          # only now, so an interrupted retry keeps the old entry
             r["superseded"] = True
         manifest["runs"].append({"problem_name": problem_name, "problem_file": problem_file,

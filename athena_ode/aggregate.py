@@ -16,8 +16,10 @@ Definitions
     solved          some iteration passed the automatic evaluation. The critic's reward
                     plays no role in this.
     solved by k     solved in iteration k or earlier, divided by all counted runs.
-    max. rel. error the largest error over all states and time points, of the first
-                    iteration that passed (so only solved runs have one).
+    error           max_rel_err of the evaluation, i.e. the largest error over all states and
+                    time points, in the first iteration that passed. Unsolved runs have none.
+    approach        analytical or numerical, and the method, as the script reported them in the
+                    first iteration that passed. Unsolved runs have none.
 Superseded manifest entries (replaced by --retry-errors) are skipped.
 Batches are never pooled: their models, prompts or evaluator may differ.
 """
@@ -32,7 +34,7 @@ from statistics import mean, median
 from .batch import BATCHES_DIR, RETRY_STATUSES, active_runs
 from .config import PROJECT_ROOT
 
-ROLES = ("strategist", "coder", "coder-debug", "critic")
+ROLES = ("strategist", "coder", "coder-debug", "agent", "critic")
 TOKEN_KEYS = ("input_tokens", "output_tokens")
 
 
@@ -91,7 +93,8 @@ def load_run(entry: dict) -> dict:
                 row["script_failures"].append(script_failure(json.loads(run_json.read_text())))
     first = next((it for it in row["iterations"] if it["evaluation_passed"]), None)
     row["solved_in"] = first["iteration"] if first else None
-    row["max_rel_err"] = first["max_rel_err"] if first else None
+    for key in ("max_rel_err", "approach", "method"):
+        row[key] = first[key] if first else None
     return row
 
 
@@ -129,6 +132,14 @@ def avg(values) -> float | None:
     return mean(values) if values else None
 
 
+def tally(values) -> str:
+    """The value if all are equal, otherwise every value with its count."""
+    counts = Counter(v for v in values if v is not None)
+    if len(counts) <= 1:
+        return next(iter(counts), "-")
+    return ", ".join(f"{n} {v}" for v, n in counts.most_common())
+
+
 # Tables: dicts with a key, a caption, a header and rows of strings
 
 def solved_by(rows: list[dict], k: int) -> int:
@@ -138,7 +149,8 @@ def solved_by(rows: list[dict], k: int) -> int:
 def problem_table(batch: dict) -> dict:
     def line(name, rows):
         its = [it for r in rows for it in r["iterations"]]
-        return [name, rate(solved_by(rows, 1), len(rows)),
+        return [name, tally(r["approach"] for r in rows), tally(r["method"] for r in rows),
+                rate(solved_by(rows, 1), len(rows)),
                 rate(sum(r["solved_in"] is not None for r in rows), len(rows)),
                 number(avg(len(r["iterations"]) for r in rows), ".2f"),
                 number(avg(it["n_attempts"] for it in its), ".2f"),
@@ -147,10 +159,10 @@ def problem_table(batch: dict) -> dict:
     names = dict.fromkeys(r["problem"] for r in batch["rows"])
     body = [line(n, [r for r in batch["counted"] if r["problem"] == n]) for n in names]
     total = line("All", batch["counted"])
-    total[5] = "-"          # a median over different problems has no meaning
-    return {"key": "problems", "caption": "Results per problem",
-            "header": ["Problem", "Solved in it. 1", "Solved", "Mean iterations",
-                       "Scripts per it.", "Median max. rel. error", "Median time [s]"],
+    total[2] = total[7] = "-"       # methods and errors of different problems are not comparable
+    return {"key": "problems", "caption": "Results per problem (iterations and scripts: mean; error and time: median)",
+            "header": ["Problem", "Approach", "Method", "Solved (it. 1)", "Solved", "Iterations",
+                       "Scripts/it.", "Error", "Time [s]"],
             "rows": body, "total": total}
 
 
@@ -238,8 +250,13 @@ def comparison_table(batches: list[dict]) -> dict:
         rows, cfg = b["counted"], b["manifest"]["config"]
         tokens = [sum(u[k] for u in r["usage"].values() for k in TOKEN_KEYS)
                   for r in rows if r["usage"]]
-        body.append([b["name"], *(cfg[role]["model"].split("/")[-1]
-                                  for role in ("strategist", "coder", "critic")),
+        # In a single-agent batch, one agent does the work of strategist and coder.
+        single = cfg.get("single_agent", False)
+        models = [cfg[role]["model"].split("/")[-1]
+                  for role in ("strategist", "agent" if single else "coder", "critic")]
+        if single:
+            models[0] = "none (single agent)"
+        body.append([b["name"], *models,
                      f"{len(rows)}/{b['n_planned']}", rate(solved_by(rows, 1), len(rows)),
                      rate(sum(r["solved_in"] is not None for r in rows), len(rows)),
                      number(avg(len(r["iterations"]) for r in rows), ".2f"),
@@ -296,12 +313,17 @@ def tex_cell(text: str) -> str:
 def to_latex(table: dict, batch_name: str) -> str:
     def line(cells):
         return " & ".join(map(tex_cell, cells)) + r" \\"
-    n_text = {"usage": 2, "failures": 2, "comparison": 4}.get(table["key"], 1)
+    n_text = {"problems": 3, "usage": 2, "failures": 2, "comparison": 4}.get(table["key"], 1)
     columns = "l" * n_text + "r" * (len(table["header"]) - n_text)
     total = [r"\hline", line(table["total"])] if "total" in table else []
+    if table["key"] == "problems":      # the approach counts may use the empty method cell
+        name, approach = map(tex_cell, table["total"][:2])
+        total[1] = total[1].replace(f"{name} & {approach} & --",
+                                    rf"{name} & \multicolumn{{2}}{{l}}{{{approach}}}", 1)
     return "\n".join([r"\begin{table*}[htbp]", rf"\caption{{{table['caption']}}}",
                       rf"\label{{tab:{batch_name}_{table['key']}}}", r"\centering",
-                      r"\footnotesize", rf"\begin{{tabular}}{{{columns}}}", r"\hline",
+                      r"\footnotesize", r"\setlength{\tabcolsep}{4pt}",
+                      rf"\begin{{tabular}}{{{columns}}}", r"\hline",
                       line(table["header"]), r"\hline", *map(line, table["rows"]), *total,
                       r"\hline", r"\end{tabular}", r"\end{table*}", ""])
 
@@ -310,7 +332,7 @@ def write_csv(path: Path, batch: dict) -> None:
     with open(path, "w", newline="") as f:
         w = csv.writer(f)
         w.writerow(["problem", "repetition", "status", "counted", "solved", "solved_in_iteration",
-                    "n_iterations", "n_scripts", "n_failed_scripts", "rewards", "max_rel_err",
+                    "n_iterations", "n_scripts", "n_failed_scripts", "rewards", "approach", "method", "max_rel_err",
                     "duration_s", *TOKEN_KEYS, "run_dir"])
         for r in batch["rows"]:
             solved_in = r.get("solved_in")
@@ -320,7 +342,7 @@ def write_csv(path: Path, batch: dict) -> None:
                         len(r["script_failures"]),
                         " ".join("none" if it["reward"] is None else f"{it['reward']:g}"
                                  for it in r["iterations"]),
-                        r.get("max_rel_err"), r["duration_s"],
+                        r.get("approach"), r.get("method"), r.get("max_rel_err"), r["duration_s"],
                         *(sum(u[k] for u in r["usage"].values()) for k in TOKEN_KEYS),
                         r["run_dir"]])
 

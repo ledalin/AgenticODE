@@ -58,6 +58,10 @@ class AppConfig:
     critic: ModelConfig = ModelConfig(model="nvidia/nemotron-3.5-super-vl-120b-a12b", provider="nvidia")
 
 
+    # --- Ablation: one agent instead of strategist and coder (see single_agent_config) ---
+    single_agent: bool = False
+    agent: ModelConfig = coder          # its model; by default the same as the coder's
+
     # --- Loop ---
     max_iters: int = 3           
     llm_retries: int = 2         # re-prompts when an LLM returns unparseable JSON
@@ -89,6 +93,8 @@ class AppConfig:
 
     @property
     def roles(self) -> dict[str, ModelConfig]:
+        if self.single_agent:
+            return {"agent": self.agent, "critic": self.critic}
         return {"strategist": self.strategist, "coder": self.coder, "critic": self.critic}
 
     def check_api_keys(self) -> None:
@@ -103,7 +109,7 @@ class AppConfig:
                 f"Missing API key(s): {', '.join(missing)}. Set them in {PROJECT_ROOT / '.env'}.")
 
 
-_ROLE_NAMES = ("strategist", "coder", "critic")
+_ROLE_NAMES = ("strategist", "coder", "critic", "agent")
 _FIELD_NAMES = {f.name for f in fields(AppConfig)}
 
 
@@ -113,7 +119,7 @@ def get_config(overrides: dict | None = None, *, model: str | None = None,
 
     `overrides` may set top-level fields ({"max_iters": 10}) or individual role
     fields ({"coder": {"model": "gemini-3.5-flash", "provider": "google"}}).
-    `model` / `provider` set the same LLM for all three roles (applied first).
+    `model` / `provider` set the same LLM for all roles (applied first).
     """
     cfg = AppConfig()
 
@@ -136,6 +142,12 @@ def get_config(overrides: dict | None = None, *, model: str | None = None,
         else:
             changes[key] = value
     return replace(cfg, **changes)
+
+
+def single_agent_config(cfg: AppConfig) -> AppConfig:
+    """The ablation baseline: one agent writes the script directly from the problem. It is run
+    once, without debugging and refinement; the evaluation and the critic stay."""
+    return replace(cfg, single_agent=True, max_iters=1, max_debug_attempts=0)
 
 
 # Default configuration, importable as `from athena_ode.config import config`.
