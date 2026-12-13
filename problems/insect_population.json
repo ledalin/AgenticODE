@@ -1,0 +1,4 @@
+{
+    "problem_name": "insect_population",
+    "problem": "A population of insects in a region will grow at a rate that is proportional to their current population. In the absence of any outside factors the population will triple in two weeks time. On any given day there is a net migration into the area of 15 insects and 16 are eaten by the local bird population and 7 die of natural causes. If there are initially 100 insects in the area will the population survive? If not, when do they die out? Determine the population on the interval t in [0, 60] days."
+}

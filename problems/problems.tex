@@ -265,4 +265,48 @@ after 1 year.
 % L = 1e4 e^{-5t}, D = 25000 (e^{-3t} - e^{-5t}), H = 18750 (e^{-t} - 2 e^{-3t} + e^{-5t}).
 % L(1) = 1e4 e^{-5} = 67.38 (dataset answer: 67.5).
 
+\section{Pollution tank (Paul's Online Notes, Modeling, Example 2)}
+\label{sec:pollution-tank}
+
+A 1000 gallon holding tank that catches runoff from some chemical process initially has 800 gallons
+of water with 2 ounces of pollution dissolved in it. Polluted water flows into the tank at a rate of
+3 gal/hr and contains 5 ounces/gal of pollution in it. A well mixed solution leaves the tank at 3
+gal/hr as well. When the amount of pollution in the holding tank reaches 500 ounces the inflow of
+polluted water is cut off and fresh water will enter the tank at a decreased rate of 2 gal/hr while
+the outflow is increased to 4 gal/hr. Determine the amount of pollution in the tank on the interval
+$t \in [0, 400]$ hours.
+
+% Source: https://tutorial.math.lamar.edu/Classes/DE/Modeling.aspx
+% Added to the original text: interval [0, 400] h.
+% Not shown to the agents: Q' = 15 - 3Q/800, Q(0) = 2 until Q = 500 at tm = 35.475 h; then Q' = -4Q/(800 - 2(t - tm)).
+% Q = 4000 - 3998 e^{-3t/800}, then Q = 500 (1 - (t - tm)/400)^2. Empty at 435.5 h.
+
+\section{Insect population (Paul's Online Notes, Modeling, Example 3)}
+\label{sec:insect-population}
+
+A population of insects in a region will grow at a rate that is proportional to their current
+population. In the absence of any outside factors the population will triple in two weeks time. On
+any given day there is a net migration into the area of 15 insects and 16 are eaten by the local
+bird population and 7 die of natural causes. If there are initially 100 insects in the area will the
+population survive? If not, when do they die out? Determine the population on the interval $t \in
+[0, 60]$ days.
+
+% Source: https://tutorial.math.lamar.edu/Classes/DE/Modeling.aspx
+% Added to the original text: interval [0, 60] days.
+% Not shown to the agents: P' = rP - 8, r = ln(3)/14, P(0) = 100. P = 8/r + (100 - 8/r) e^{rt}, zero at t = 50.44 days,
+% and zero afterwards.
+
+\section{Cannon shot with quadratic drag (Paul's Online Notes, Modeling, Example 5)}
+\label{sec:cannon-shot}
+
+A 50 kg object is shot from a cannon straight up with an initial velocity of 10 m/s off a bridge
+that is 100 meters above the ground. If air resistance is given by $5v^2$ (in N, with $v$ in m/s),
+determine the velocity of the object on the interval $t \in [0, 10]$ seconds. Take the downward
+direction as positive and use $g = 9.8$ m/s$^2$.
+
+% Source: https://tutorial.math.lamar.edu/Classes/DE/Modeling.aspx
+% Added to the original text: interval [0, 10] s, units of the drag, sign convention, g.
+% Not shown to the agents: v' = 9.8 - v|v|/10, v(0) = -10. v = s tan(s t/10 - atan(10/s)) until the apex at 0.7985 s,
+% then v = s tanh(s (t - 0.7985)/10), s = sqrt(98). Hits the ground at 11.96 s.
+
 \end{document}

@@ -1,0 +1,4 @@
+{
+    "problem_name": "cannon_shot",
+    "problem": "A 50 kg object is shot from a cannon straight up with an initial velocity of 10 m/s off a bridge that is 100 meters above the ground. If air resistance is given by 5v^2 (in N, with v in m/s), determine the velocity of the object on the interval t in [0, 10] seconds. Take the downward direction as positive and use g = 9.8 m/s^2."
+}

@@ -54,6 +54,12 @@ def _shorten(value, limit: int = 1000):
     return value
 
 
+def _log_tail(text, limit: int = 4000) -> str:
+    """The end of a script's stdout or stderr, where errors are. run.json has the full text."""
+    text = str(text or "")
+    return text if len(text) <= limit else "[...] " + text[-limit:]
+
+
 class BaseEvaluator:
     """Subclasses define the reference problem; everything else is generic."""
 
@@ -820,6 +826,84 @@ class ForestBiomassEvaluator(BaseEvaluator):
         return np.vstack([1e4 * e5, 25000 * (e3 - e5), 18750 * (e1 - 2 * e3 + e5)])
 
 
+class PollutionTankEvaluator(BaseEvaluator):
+    """Holding tank with a change of regime (Paul's Online Notes, Modeling, Example 2),
+    Q in ounces, t in [0, 400] h:
+        phase 1 (V = 800 constant):       Q' = 15 - 3*Q/800,  Q(0) = 2, until Q(tm) = 500,
+        phase 2 (V = 800 - 2*(t - tm)):   Q' = -4*Q/V.
+    Q = 4000 - 3998*exp(-3t/800), tm = 800/3*ln(3998/3500) ~ 35.475 h, then
+    Q = 500*(1 - (t - tm)/400)^2. The tank is empty at tm + 400 ~ 435.5 h, after the interval.
+    The switching time is not asked for explicitly; a wrong one shows up in the trajectory."""
+    t_end = 400.0
+    states = ["Q"]
+    aliases = {"Q": ["pollution", "P", "m", "A", "S", "x", "y", "y1", "u", "q", "amount"]}
+    tm = 800 / 3 * np.log(3998 / 3500)
+
+    def y0(self):
+        return np.array([2.0])
+
+    def rhs(self, t, y):
+        if t < self.tm:
+            return 15 - 3 * y / 800
+        return -4 * y / (800 - 2 * (t - self.tm))
+
+    def exact(self, t):
+        return np.where(t < self.tm, 4000 - 3998 * np.exp(-3 * t / 800),
+                        500 * (1 - (t - self.tm) / 400) ** 2)[None, :]
+
+
+class InsectPopulationEvaluator(BaseEvaluator):
+    """Insects that die out (Paul's Online Notes, Modeling, Example 3), t in [0, 60] days:
+    P' = r*P + 15 - 16 - 7 = r*P - 8, P(0) = 100, r = ln(3)/14 per day (the tripling holds
+    without the outside factors). P = 8/r + (100 - 8/r)*exp(r*t) reaches zero at
+    t* = ln((8/r)/(8/r - 100))/r ~ 50.44 days (the requested answer). From then on the
+    population is zero; continuing the formula would give about -114 insects at t = 60."""
+    t_end = 60.0
+    states = ["P"]
+    aliases = {"P": ["N", "population", "insects", "I", "x", "y", "y1", "u"]}
+    r, loss, P0 = np.log(3) / 14, 8.0, 100.0
+    t_extinct = np.log((loss / r) / (loss / r - P0)) / r
+
+    def expected_answers(self):
+        return {"time when the insects die out": self.t_extinct}
+
+    def y0(self):
+        return np.array([self.P0])
+
+    def rhs(self, t, y):
+        return self.r * y - self.loss if t < self.t_extinct else np.zeros_like(y)
+
+    def exact(self, t):
+        eq = self.loss / self.r
+        return np.where(t < self.t_extinct, eq + (self.P0 - eq) * np.exp(self.r * t), 0.0)[None, :]
+
+
+class CannonShotEvaluator(BaseEvaluator):
+    """Object shot upwards with quadratic drag (Paul's Online Notes, Modeling, Example 5),
+    downward positive, g = 9.8 m/s^2, t in [0, 10] s:
+        50*v' = 50*g - 5*v*|v|  =>  v' = 9.8 - v*|v|/10,  v(0) = -10.
+    With s = sqrt(98) (terminal velocity): v = s*tan(s*t/10 - atan(10/s)) up to the apex at
+    ta = 10/s*atan(10/s) ~ 0.7985 s, then v = s*tanh(s*(t - ta)/10). The object reaches the
+    ground at ~ 11.96 s, after the interval. Using v^2 instead of v*|v| on the way up makes the
+    solution blow up at ~ 2.67 s. The position is not asked for and not compared."""
+    t_end = 10.0
+    states = ["v"]
+    aliases = {"v": ["velocity", "x_dot", "y_dot", "y", "y1", "u", "v_m_s"]}
+    g, k, v_start = 9.8, 5.0 / 50.0, -10.0
+
+    def y0(self):
+        return np.array([self.v_start])
+
+    def rhs(self, t, y):
+        return self.g - self.k * y * np.abs(y)
+
+    def exact(self, t):
+        s = np.sqrt(self.g / self.k)
+        ta = np.arctan(-self.v_start / s) / (self.k * s)
+        phase = self.k * s * (t - ta)
+        return np.where(t < ta, s * np.tan(np.minimum(phase, 0.0)), s * np.tanh(phase))[None, :]
+
+
 EVALUATORS: dict[str, type[BaseEvaluator]] = {
     "damped_oscillator": DampedOscillatorEvaluator,
     "dahlquist": DahlquistEvaluator,
@@ -841,6 +925,9 @@ EVALUATORS: dict[str, type[BaseEvaluator]] = {
     "vanderpol_mu": VanDerPolMuEvaluator,
     "vanderpol_eps": VanDerPolEpsEvaluator,
     "forest_biomass": ForestBiomassEvaluator,
+    "pollution_tank": PollutionTankEvaluator,
+    "insect_population": InsectPopulationEvaluator,
+    "cannon_shot": CannonShotEvaluator,
 }
 
 
@@ -858,6 +945,11 @@ def evaluate_run(run_dir: Path, problem_name: str) -> dict | None:
     run_dir = Path(run_dir)
     run = json.loads((run_dir / "run.json").read_text())
     report = evaluator.evaluate(run)
+    # What the script printed and whether it hit the time limit (which leaves no error message),
+    # so that the critic sees why a script failed.
+    report["timed_out"] = bool(run.get("timed_out"))
+    report["stdout"] = _log_tail(run.get("stdout"))
+    report["stderr"] = _log_tail(run.get("stderr"))
     (run_dir / "evaluation.json").write_text(json.dumps(report, indent=2))
     return report
 

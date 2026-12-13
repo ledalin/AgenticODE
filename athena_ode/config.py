@@ -60,7 +60,7 @@ class AppConfig:
 
     # --- Ablation: one agent instead of strategist and coder (see single_agent_config) ---
     single_agent: bool = False
-    agent: ModelConfig = coder          # its model; by default the same as the coder's
+    agent: ModelConfig = ModelConfig(model="gemini-3.8-flash", provider="google")          # its model; by default the same as the coder's
 
     # --- Loop ---
     max_iters: int = 3           
