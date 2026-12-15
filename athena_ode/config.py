@@ -55,12 +55,13 @@ class AppConfig:
     #coder: ModelConfig = ModelConfig(model="qwen/qwen3.8-27b", provider="groq")
     coder: ModelConfig = ModelConfig(model="gemini-3.5-flash-lite", provider="google")
     #critic: ModelConfig = field(default_factory=_default_critic)
-    critic: ModelConfig = ModelConfig(model="nvidia/nemotron-3.5-super-vl-120b-a12b", provider="nvidia")
+    #critic: ModelConfig = ModelConfig(model="nvidia/nemotron-3.5-super-vl-120b-a12b", provider="nvidia")
+    critic: ModelConfig = ModelConfig(model="gemini-4-hydrogen", provider="google")
 
 
     # --- Ablation: one agent instead of strategist and coder (see single_agent_config) ---
     single_agent: bool = False
-    agent: ModelConfig = ModelConfig(model="gemini-3.8-flash", provider="google")          # its model; by default the same as the coder's
+    agent: ModelConfig = ModelConfig(model="gemini-3.5-flash-lite", provider="google")          # its model; by default the same as the coder's
 
     # --- Loop ---
     max_iters: int = 3           

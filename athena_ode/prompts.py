@@ -380,19 +380,11 @@ the rules below.
 # WHAT YOU HAVE TO DO
 1. Formalization: Check the plan against the problem: equations, initial conditions, parameters,
    interval and the choice of states.
-2. Determine the outcome class (see REWARD SCORING): no valid solution, evaluation failed, or
-   evaluation passed.
-3. Score the three categories below, each by its own rules. Every aspect is scored in exactly one
+2. Score the three categories below, each by its own rules. Every aspect is scored in exactly one
    category; do not deduct for the same shortcoming twice.
-4. Compute the reward and apply the band of the outcome class.
+3. Compute the reward.
 
 # REWARD SCORING
-## Outcome classes and bands (these take precedence over everything else)
-- NO VALID SOLUTION: the script did not run successfully, or the evaluation report says its solution
-  is structurally invalid. ACCURACY is 0, and the REWARD is at most 20.
-- EVALUATION FAILED: "passed" is false. The REWARD is at most 60.
-- EVALUATION PASSED: "passed" is true. The REWARD is at least 70.
-
 ## 1. INTEGRITY (0-40): is the output complete and usable?
 - Execution and format (0-20): the script ran without error and returned its solution in the
   required format. 0 if there is no valid solution; deduct for warnings in the report that concern
@@ -445,15 +437,14 @@ the reference is wrong.
 - Judge the approach of the attempt as it was executed, independently of whether it passed.
 
 ## Computing the reward
-REWARD = INTEGRITY + ACCURACY + METHODOLOGICAL OPTIMALITY. If this sum lies outside the band of the
-outcome class, set REWARD to the nearest limit of the band and write "(clamped)" behind it.
+REWARD = INTEGRITY + ACCURACY + METHODOLOGICAL OPTIMALITY.
 Use only the criteria above; do not add your own requirements.
 
 # OUTPUT FORMAT
 Write a report in Markdown with exactly these sections:
 
 ## Summary
-(two or three sentences: overall verdict and outcome class)
+(two or three sentences: overall verdict)
 
 ## Formalization
 (does the plan match the problem? Should include the ODE, the exact solution (if present) and the interval it was solved on)
@@ -701,18 +692,11 @@ the rules below.
 # WHAT YOU HAVE TO DO
 1. Formalization: Check the script against the problem: equations, initial conditions, parameters,
    interval and the choice of states.
-2. Determine the outcome class (see REWARD SCORING): no valid solution, evaluation failed, or
-   evaluation passed.
 3. Score the three categories below, each by its own rules. Every aspect is scored in exactly one
    category; do not deduct for the same shortcoming twice.
-4. Compute the reward and apply the band of the outcome class.
+4. Compute the reward.
 
 # REWARD SCORING
-## Outcome classes and bands (these take precedence over everything else)
-- NO VALID SOLUTION: the script did not run successfully, or the evaluation report says its solution
-  is structurally invalid. ACCURACY is 0, and the REWARD is at most 20.
-- EVALUATION FAILED: "passed" is false. The REWARD is at most 60.
-- EVALUATION PASSED: "passed" is true. The REWARD is at least 70.
 
 ## 1. INTEGRITY (0-40): is the output complete and usable?
 - Execution and format (0-20): the script ran without error and returned its solution in the
@@ -766,15 +750,14 @@ the reference is wrong.
 - Judge the approach of the attempt as it was executed, independently of whether it passed.
 
 ## Computing the reward
-REWARD = INTEGRITY + ACCURACY + METHODOLOGICAL OPTIMALITY. If this sum lies outside the band of the
-outcome class, set REWARD to the nearest limit of the band and write "(clamped)" behind it.
+REWARD = INTEGRITY + ACCURACY + METHODOLOGICAL OPTIMALITY.
 Use only the criteria above; do not add your own requirements.
 
 # OUTPUT FORMAT
 Write a report in Markdown with exactly these sections:
 
 ## Summary
-(two or three sentences: overall verdict and outcome class)
+(two or three sentences: overall verdict)
 
 ## Formalization
 (does the script match the problem? Should include the ODE, the exact solution (if present) and the interval it was solved on)

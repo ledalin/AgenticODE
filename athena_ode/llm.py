@@ -19,7 +19,7 @@ from .config import ModelConfig
 
 logger = logging.getLogger("athena_ode.llm")
 
-REQUEST_TIMEOUT = 90   # seconds per API request
+REQUEST_TIMEOUT = 300   # seconds per API request
 NVIDIA_TIMEOUT = 300   # the critic's reasoning model can need several minutes for one answer
 API_RETRIES = 2         # client-side retries for transient API errors (rate limits, 5xx)
 
