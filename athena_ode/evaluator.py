@@ -269,14 +269,13 @@ class BaseEvaluator:
             per_state[state] = {
                 "max_rel_err": float(err[worst]),
                 "rms_rel_err": float(np.sqrt(np.mean(err ** 2))),  #root-mean-squared relative error
-                #"worst_t": float(t[worst]),
                 "scale": scale,
                 "tol": tol,
                 "passed": bool(err[worst] <= tol),
             }
             if not per_state[state]["passed"]:
                 report["problems"].append(
-                    f"{state}: max relative error {err[worst]:.3e} exceeds tol {tol:.0e}") #(at t={t[worst]:.4g})")
+                    f"{state}: max relative error {err[worst]:.3e} exceeds tol {tol:.0e}")
         report["errors"] = per_state
         report["max_rel_err"] = max(s["max_rel_err"] for s in per_state.values())
 
