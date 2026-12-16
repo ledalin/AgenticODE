@@ -1,4 +1,4 @@
 {
     "problem_name": "robertson_kinetics",
-    "problem": "Consider the Robertson chemical kinetics problem\n$$\\dot{y}(t) = f\\bigl(y(t)\\bigr), \\qquad y(0) = y_0, \\qquad y(t) \\in \\mathbb{R}^3,$$\nwhere $f$ is defined by\n$$f(y) = \\begin{pmatrix} -0.04\\,y_1 + 10^4\\, y_2 y_3 \\\\ 0.04\\,y_1 - 10^4\\, y_2 y_3 - 3 \\cdot 10^7\\, y_2^2 \\\\ 3 \\cdot 10^7\\, y_2^2 \\end{pmatrix}$$\nand the initial vector is $y_0 = (1, 0, 0)^T$.\nSolve the equation on the interval $t \\in [0, 500]$ and plot the components $y_1(t)$, $y_2(t)$ and $y_3(t)$."
+    "problem": "Consider the problem\n$$\\dot{y}(t) = f\\bigl(y(t)\\bigr), \\qquad y(0) = y_0, \\qquad y(t) \\in \\mathbb{R}^3,$$\nwhere $f$ is defined by\n$$f(y) = \\begin{pmatrix} -0.04\\,y_1 + 10^4\\, y_2 y_3 \\\\ 0.04\\,y_1 - 10^4\\, y_2 y_3 - 3 \\cdot 10^7\\, y_2^2 \\\\ 3 \\cdot 10^7\\, y_2^2 \\end{pmatrix}$$\nand the initial vector is $y_0 = (1, 0, 0)^T$.\nSolve the equation on the interval $t \\in [0, 500]$ and plot the components $y_1(t)$, $y_2(t)$ and $y_3(t)$."
 }
