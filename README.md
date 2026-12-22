@@ -145,7 +145,7 @@ runs. The dict must have these keys:
 | `rtol`, `atol`, `nfev` | integrator settings and cost, for numerical solutions |
 | `assumptions` | list of strings |
 
-The full text is in `SOLVE_CONTRACT_V2` in [prompts.py](agentic_ode/prompts.py).
+The full text is in `SOLVE_CONTRACT` in [prompts.py](agentic_ode/prompts.py).
 [sandbox_runner.py](agentic_ode/sandbox_runner.py) captures what `solve()` returns, so the script
 runs unchanged.
 
@@ -164,7 +164,7 @@ directory. Plots saved there are passed to the critic.
 
 ### The critic's reward
 
-The critic scores against a fixed rubric (`CRITIC_AGENT_SYSTEM_PROMPT_V6` in `prompts.py`) with
+The critic scores against a fixed rubric (`CRITIC_AGENT_SYSTEM_PROMPT` in `prompts.py`) with
 three parts:
 
 - **Integrity (0–40):** the script ran, the output format is right, the plots are good, and the
