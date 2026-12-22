@@ -2,7 +2,7 @@
 
 All agents go through `call_text` / `call_json` / `call_code`. Calls are stateless: every
 piece of context an agent needs is passed explicitly in the prompt.
-Every call is logged on the "athena_ode.llm" logger (prompts and responses at
+Every call is logged on the "agentic_ode.llm" logger (prompts and responses at
 DEBUG level), so a run transcript is just a file handler on that logger.
 """
 import base64
@@ -17,7 +17,7 @@ from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, System
 
 from .config import ModelConfig
 
-logger = logging.getLogger("athena_ode.llm")
+logger = logging.getLogger("agentic_ode.llm")
 
 REQUEST_TIMEOUT = 300   # seconds per API request
 NVIDIA_TIMEOUT = 300   # the critic's reasoning model can need several minutes for one answer

@@ -1,8 +1,8 @@
 """Aggregate the runs of one or more batches into result tables.
 
 Usage (from the project root):
-    python -m athena_ode.aggregate eval_v5             # batch name or folder
-    python -m athena_ode.aggregate eval_v4 eval_v5     # several batches, plus a comparison
+    python -m agentic_ode.aggregate eval_v5             # batch name or folder
+    python -m agentic_ode.aggregate eval_v4 eval_v5     # several batches, plus a comparison
 
 Only stored files are read (manifest.json, summary.json, run.json); nothing is run or
 re-evaluated. For every batch the folder runs/_batches/<name>/results/ is (over)written:

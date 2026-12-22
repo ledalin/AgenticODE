@@ -1,13 +1,13 @@
 """Minimal checks of llm.py: build a model, ask it something, print the answer.
 
-Run from the project root:  python -m athena_ode.testing
+Run from the project root:  python -m agentic_ode.testing
 """
 import logging
 
 from langchain_core.messages import HumanMessage, SystemMessage
 
-from athena_ode.config import config
-from athena_ode.llm import _invoke, make_chat_model
+from agentic_ode.config import config
+from agentic_ode.llm import _invoke, make_chat_model
 
 # Show the INFO lines that llm.py logs for each call (model, time, token counts).
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")

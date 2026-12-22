@@ -1,13 +1,13 @@
 """Run the pipeline on many problems, several times each, for the evaluation.
 
 Usage (from the project root):
-    python -m athena_ode.batch                         # all problems, 5 repetitions
-    python -m athena_ode.batch -k 3 rlc_circuit hires  # selected problems (name or path)
-    python -m athena_ode.batch --single-agent --name ablation   # ablation: one agent, one script
-    python -m athena_ode.batch --resume runs/_batches/<batch>   # continue a stopped batch
-    python -m athena_ode.batch --resume runs/_batches/<batch> --retry-errors   # also redo failed runs
+    python -m agentic_ode.batch                         # all problems, 5 repetitions
+    python -m agentic_ode.batch -k 3 rlc_circuit hires  # selected problems (name or path)
+    python -m agentic_ode.batch --single-agent --name ablation   # ablation: one agent, one script
+    python -m agentic_ode.batch --resume runs/_batches/<batch>   # continue a stopped batch
+    python -m agentic_ode.batch --resume runs/_batches/<batch> --retry-errors   # also redo failed runs
 
-Every run is a separate `python -m athena_ode <problem>` process, so it behaves exactly
+Every run is a separate `python -m agentic_ode <problem>` process, so it behaves exactly
 like a single run and writes its usual folder runs/<problem_name>/<timestamp>/.
 The batch folder runs/_batches/<name>/ holds
     manifest.json   configuration snapshot and one entry per finished run (updated after
@@ -106,7 +106,7 @@ def run_one(problem: Path, problem_name: str, log_path: Path, timeout: float | N
     with open(log_path, "w") as log:
         # Own process group, so a timeout or Ctrl-C also stops the generated script.
         flags = ["--single-agent"] if single_agent else []
-        proc = subprocess.Popen([sys.executable, "-m", "athena_ode", *flags, str(problem)],
+        proc = subprocess.Popen([sys.executable, "-m", "agentic_ode", *flags, str(problem)],
                                 cwd=PROJECT_ROOT, stdout=log, stderr=subprocess.STDOUT,
                                 env={**os.environ, "PYTHONUNBUFFERED": "1"},
                                 start_new_session=True)
@@ -235,7 +235,7 @@ def main():
         if provider_errors >= MAX_CONSECUTIVE_PROVIDER_ERRORS:
             print(f"\nStopping: {provider_errors} provider errors in a row. Last one:\n"
                   f"    {(result['stop_reason'] or '')[:400]}\n"
-                  f"Continue later with: python -m athena_ode.batch --resume {batch_dir} --retry-errors")
+                  f"Continue later with: python -m agentic_ode.batch --resume {batch_dir} --retry-errors")
             break
     else:
         if todo:

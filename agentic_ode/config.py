@@ -61,7 +61,7 @@ class AppConfig:
 
     # --- Ablation: one agent instead of strategist and coder (see single_agent_config) ---
     single_agent: bool = False
-    agent: ModelConfig = ModelConfig(model="gemini-3.5-flash-lite", provider="google")          # its model; by default the same as the coder's
+    agent: ModelConfig = ModelConfig(model="gemini-3.8-flash", provider="google")          # its model; by default the same as the coder's
 
     # --- Loop ---
     max_iters: int = 3           
@@ -151,5 +151,5 @@ def single_agent_config(cfg: AppConfig) -> AppConfig:
     return replace(cfg, single_agent=True, max_iters=1, max_debug_attempts=0)
 
 
-# Default configuration, importable as `from athena_ode.config import config`.
+# Default configuration, importable as `from agentic_ode.config import config`.
 config = get_config()

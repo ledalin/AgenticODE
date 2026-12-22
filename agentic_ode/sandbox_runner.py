@@ -6,7 +6,7 @@ Usage: python -I sandbox_runner.py <script> <result_file>
 The script runs unchanged, including its own `if __name__ == "__main__":` block.
 Returns from solve() are caught with sys.monitoring; the last one is written to
 <result_file> as JSON when the script ends, whether it succeeded or not.
-This file must stay standalone: the athena_ode package is not mounted in the sandbox.
+This file must stay standalone: the agentic_ode package is not mounted in the sandbox.
 """
 import json
 import runpy
@@ -48,7 +48,7 @@ def on_return(code, offset, value):
     return mon.DISABLE   # stop watching this function; keeps the overhead negligible
 
 
-mon.use_tool_id(TOOL, "athena_ode")
+mon.use_tool_id(TOOL, "agentic_ode")
 mon.register_callback(TOOL, mon.events.PY_RETURN, on_return)
 mon.set_events(TOOL, mon.events.PY_RETURN)
 sys.argv = [script]

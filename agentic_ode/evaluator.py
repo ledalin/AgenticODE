@@ -9,7 +9,7 @@ Without an exact solution the reference is computed numerically with
 system needs implicit methods for both, ideally with an analytical Jacobian (`jac`).
 
 Usage on an existing run (evaluates its last attempt):
-    python -m athena_ode.evaluator runs/damped_oscillator/<timestamp>
+    python -m agentic_ode.evaluator runs/damped_oscillator/<timestamp>
 """
 import json
 import re

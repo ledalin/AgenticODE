@@ -1,7 +1,7 @@
 """
 Usage (from the project root):
-    python -m athena_ode problems/testproblem.json
-    python -m athena_ode --single-agent problems/testproblem.json   # ablation: one agent writes the
+    python -m agentic_ode problems/testproblem.json
+    python -m agentic_ode --single-agent problems/testproblem.json   # ablation: one agent writes the
                                 # script directly; no plan, no debugging, no refinement
 """
 import argparse
@@ -68,7 +68,7 @@ def run_iteration(task: dict, it_dir: Path, plan: str | None, config: AppConfig)
         coder_prompt = generate_coder_prompt(plan)
         code = write_code(coder_prompt, config)
     attempts = []
-    for n in range(1, config.max_debug_attempts + 2):      # first attempt + the fixes
+    for n in range(1, config.max_debug_attempts + 1):      # first attempt + the fixes
         attempt_dir = it_dir / f"attempt_{n}"
         attempt_dir.mkdir()
         solver_path = attempt_dir / "solver.py"
@@ -119,7 +119,7 @@ def run_iteration(task: dict, it_dir: Path, plan: str | None, config: AppConfig)
 def main(config: AppConfig = config):
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
 
-    parser = argparse.ArgumentParser(prog="python -m athena_ode")
+    parser = argparse.ArgumentParser(prog="python -m agentic_ode")
     parser.add_argument("problem", help="problem JSON file")
     parser.add_argument("--single-agent", action="store_true",
                         help="ablation: one agent, one script, no debugging and no refinement")

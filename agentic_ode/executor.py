@@ -26,12 +26,12 @@ from typing import Any
 
 from .config import AppConfig
 
-logger = logging.getLogger("athena_ode.executor")
+logger = logging.getLogger("agentic_ode.executor")
 
 MB = 1024 * 1024   #one megabyte in bytes
 MAX_LOG_CHARS = 100_000            # stdout/stderr kept in run.json (the end, where errors are)
 RUNNER = Path(__file__).with_name("sandbox_runner.py")
-SOLVE_RESULT_FILE = ".athena_solve_result.json"   # written by the runner into the output folder
+SOLVE_RESULT_FILE = ".agentic_solve_result.json"   # written by the runner into the output folder
 SANDBOX_ENV = {
     "PATH": "/usr/bin:/bin",
     "HOME": "/tmp",

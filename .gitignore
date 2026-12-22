@@ -1,7 +1,7 @@
 .venv/
 .env
 runs/
-athena_ode/__pycache__/
+agentic_ode/__pycache__/
 
 # LaTeX build artifacts
 *.aux
@@ -12,3 +12,4 @@ athena_ode/__pycache__/
 *.out
 *.toc
 *.pdf
+*.egg-info/
